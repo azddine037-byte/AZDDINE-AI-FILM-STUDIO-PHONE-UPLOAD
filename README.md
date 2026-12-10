@@ -23,3 +23,7 @@ https://gen.pollinations.ai/docs
 
 ## Limitations
 This stage generates still images, not video clips or a finished MP4. The browser receives each image and lets you download it; persistent cloud image storage is not included.
+
+## v2.1.0 — animation stage
+
+Scene images can be animated (3-4s clips) with Wan 2.2 on Hugging Face. The token lives in Vercel as HF_TOKEN; nothing secret is stored in this repo.
