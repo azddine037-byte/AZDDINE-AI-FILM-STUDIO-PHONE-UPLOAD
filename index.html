@@ -97,7 +97,7 @@ async function animateScene(num,b64,btn,holder){
         const r=await api("/api/video/status?event_id="+encodeURIComponent(st.event_id)+"&wait_seconds=20");
         if(r.state==="done"&&r.video_url){
           holder.innerHTML="";
-          const src="/api/video/file?event_id="+encodeURIComponent(st.event_id);
+          const src=r.video_base64?("data:"+(r.content_type||"video/mp4")+";base64,"+r.video_base64):("/api/video/file?event_id="+encodeURIComponent(st.event_id));
           const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
           const dl=document.createElement("a");dl.href=src;dl.target="_blank";dl.textContent="تحميل الفيديو";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
           holder.append(v,dl);
