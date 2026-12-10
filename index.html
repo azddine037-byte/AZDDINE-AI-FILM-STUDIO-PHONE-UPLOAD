@@ -26,12 +26,13 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <div><label>أبعاد الصور</label><select id="ratio"><option value="16:9">أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select></div></div>
 <button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
-<section class="card"><h2>🎬 المشاهد والصور</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
+<section class="card"><h2>🎬 المشاهد والصور والفيديو</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div class="row"><div><label>مدة المقطع المتحرك</label><select id="clipDuration"><option value="3">3 ثواني</option><option value="4">4 ثواني</option><option value="5" selected>5 ثواني (الحد الأقصى الحالي)</option></select></div><div><label>تحريك جماعي</label><button class="btn secondary" id="allVideos" disabled>🎬 حرّك جميع الصور المتوفرة</button></div></div><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
 <section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. التحريك (فيديو 3-4 تواني) عبر Wan 2.2 على Hugging Face: مجاني بحد صغير فالنهار (2-4 كليبات)، كتتجدد غداً. الصوت والتركيب مراحل لاحقة.</div></section>
 <div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
 <script>
 const $=id=>document.getElementById(id);
 let currentScenes=[], refImage=null, refScene=null;
+const generatedImages=new Map();
 async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(d.detail||"وقع خطأ في الخادم");return d;}
 
 function setReference(num,b64){
@@ -74,7 +75,8 @@ async function generateImage(s,b,out){
     const a=document.createElement("a");a.href=img.src;a.download=`azddine-scene-${s.number}.jpg`;a.textContent="تحميل الصورة للهاتف";a.style.cssText="display:inline-block;color:#f4bd58;margin-top:9px";
     const meta=document.createElement("div");meta.className="hint";meta.style.cssText="margin-top:6px;color:#8198b1";
     meta.textContent=(d.provider==="cloudflare"?"Cloudflare":"Pollinations")+(d.used_reference?" · بمرجع الشخصيات":" · بلا مرجع");
-    const animBtn=document.createElement("button");animBtn.className="btn secondary";animBtn.textContent="🎬 حرّك هاد الصورة (فيديو 3-4 تواني)";animBtn.style.marginTop="10px";
+    generatedImages.set(s.number,d.image_base64); $("allVideos").disabled=false;
+    const animBtn=document.createElement("button");animBtn.className="btn secondary";animBtn.textContent="🎬 حرّك هاد الصورة (حتى 5 ثواني)";animBtn.style.marginTop="10px";
     const animOut=document.createElement("div");animOut.className="hint";animOut.style.marginTop="8px";
     animBtn.onclick=()=>animateScene(s.number,d.image_base64,animBtn,animOut);
     out.append(img,a,meta,animBtn,animOut);
@@ -86,37 +88,34 @@ async function generateImage(s,b,out){
 }
 
 async function animateScene(num,b64,btn,holder){
-  btn.disabled=true;const label=btn.textContent;btn.textContent="جاري التحريك... (دقيقة حتى 3)";
+  btn.disabled=true;const label=btn.textContent;btn.textContent="جاري التحريك... قد يستغرق بضع دقائق";
   try{
-    const st=await api("/api/video/start",{method:"POST",body:JSON.stringify({image_base64:b64,prompt:"",scene_number:num})});
+    const st=await api("/api/video/start",{method:"POST",body:JSON.stringify({
+      image_base64:b64,prompt:"natural cinematic motion, realistic subtle character movement, cloth and environment moving naturally, smooth camera dolly-in, preserve character identity and clothing",
+      scene_number:num,duration_seconds:+$("clipDuration").value
+    })});
     holder.textContent=st.message||"التحريك بدا...";
-    let tries=0;
-    const poll=async()=>{
-      tries++;
-      try{
-        const r=await api("/api/video/status?event_id="+encodeURIComponent(st.event_id)+"&wait_seconds=20");
-        if(r.state==="done"&&r.video_url){
-          holder.innerHTML="";
-          const src=r.video_base64?("data:"+(r.content_type||"video/mp4")+";base64,"+r.video_base64):("/api/video/file?event_id="+encodeURIComponent(st.event_id));
-          const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
-          const dl=document.createElement("a");dl.href=src;dl.target="_blank";dl.textContent="تحميل الفيديو";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
-          holder.append(v,dl);
-          btn.textContent="🎬 عاود التحريك";btn.disabled=false;return;
-        }
-        if(r.state==="error"){holder.textContent=r.message||"تعذر التحريك.";btn.textContent=label;btn.disabled=false;return;}
-        holder.textContent=(r.message||"مازال كيتحرك...")+" ("+tries+")";
-        if(tries<8){setTimeout(poll,3000);}else{holder.textContent="التحريك كياخد وقت. عاود ضغط على الزر من بعد شوية.";btn.textContent=label;btn.disabled=false;}
-      }catch(e){holder.textContent="تعذر متابعة التحريك: "+e.message;btn.textContent=label;btn.disabled=false;}
-    };
-    setTimeout(poll,4000);
-  }catch(e){holder.textContent="تعذر التحريك: "+e.message;btn.textContent=label;btn.disabled=false;}
+    for(let tries=1;tries<=10;tries++){
+      await new Promise(resolve=>setTimeout(resolve,4000));
+      const r=await api("/api/video/status?event_id="+encodeURIComponent(st.event_id)+"&wait_seconds=20");
+      if(r.state==="done"&&r.video_url){
+        holder.innerHTML="";
+        const src=r.video_base64?("data:"+(r.content_type||"video/mp4")+";base64,"+r.video_base64):("/api/video/file?event_id="+encodeURIComponent(st.event_id));
+        const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
+        const dl=document.createElement("a");dl.href=src;dl.target="_blank";dl.rel="noopener";dl.textContent="تحميل الفيديو";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
+        holder.append(v,dl);btn.textContent="🎬 عاود التحريك";btn.disabled=false;return true;
+      }
+      if(r.state==="error")throw new Error(r.message||"تعذر التحريك.");
+      holder.textContent=(r.message||"مازال كيتحرك...")+" ("+tries+"/10)";
+    }
+    throw new Error("التحريك مازال ما سالاش. عاود المحاولة من بعد.");
+  }catch(e){holder.textContent="تعذر التحريك: "+e.message;btn.textContent=label;btn.disabled=false;return false;}
 }
-
 $("start").onclick=async()=>{
   const script=$("script").value.trim();
   if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
   const b=$("start");b.disabled=true;b.textContent="جاري التحليل...";
-  refImage=null;refScene=null;
+  refImage=null;refScene=null;generatedImages.clear();$("allVideos").disabled=true;
   try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:+$("duration").value,language:$("language").value,visual_style:$("style").value})});
     currentScenes=j.scenes;
     $("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;
@@ -134,6 +133,25 @@ $("allImages").onclick=async()=>{
   }
   $("status").textContent="سالات محاولة توليد الصور. شوف المشاهد وأعد محاولة أي صورة فشلات.";
   b.disabled=false;
+};
+
+$("allVideos").onclick=async()=>{
+  const b=$("allVideos");b.disabled=true;
+  const available=currentScenes.filter(s=>generatedImages.has(s.number));
+  if(!available.length){$("status").textContent="ولّد الصور أولاً باش نقدروا نحركوها.";b.disabled=false;return;}
+  let done=0,failed=0;
+  for(const s of available){
+    const box=$("scene-"+s.number);
+    const buttons=box?Array.from(box.querySelectorAll("button")):[];
+    const animBtn=buttons.find(x=>x.textContent.includes("حرّك هاد الصورة")||x.textContent.includes("عاود التحريك"));
+    const holder=animBtn?.nextElementSibling;
+    if(!animBtn||!holder){failed++;continue;}
+    $("status").textContent=`تحريك المشهد ${s.number} — ${done+failed+1} من ${available.length}. خليه مفتوح حتى يكمل.`;
+    const ok=await animateScene(s.number,generatedImages.get(s.number),animBtn,holder);
+    if(ok)done++;else failed++;
+  }
+  $("status").textContent=`سالات العملية: ${done} مشاهد نجحات و${failed} ما تكملوش.`;
+  b.disabled=generatedImages.size===0;
 };
 
 fetch("/api/health?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
