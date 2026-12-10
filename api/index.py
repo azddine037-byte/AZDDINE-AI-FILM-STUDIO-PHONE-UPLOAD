@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.1.1")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.2.0")
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
 
@@ -57,7 +57,7 @@ def home():
 def health():
     cf = bool(os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("CLOUDFLARE_ACCOUNT_ID"))
     poll = bool(os.getenv("POLLINATIONS_API_KEY"))
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.1.1",
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.2.0",
             "image_provider_configured": bool(cf or poll),
             "primary_provider": "cloudflare" if cf else ("pollinations" if poll else None),
             "cloudflare_configured": cf, "pollinations_configured": poll,
@@ -307,6 +307,126 @@ def generate_image(data: ImageRequest):
         except (URLError, TimeoutError):
             errors.append("انتهت مهلة الاتصال بمزود الصور.")
     raise HTTPException(status_code=502, detail="تعذر توليد الصورة. " + " / ".join(dict.fromkeys(errors)))
+
+class ElevenLabsRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    voice_id: str = Field(min_length=5, max_length=120)
+    language: str = Field(default="ar-MA", max_length=20)
+    rate: float = Field(default=1.0, ge=0.7, le=1.2)
+
+@app.post("/api/tts/elevenlabs")
+def elevenlabs_tts(data: ElevenLabsRequest):
+    """Optional paid/limited external TTS. API key is read only from server env."""
+    key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    if not key:
+        raise HTTPException(status_code=503, detail="ElevenLabs مازال ما متفعلش. زيد ELEVENLABS_API_KEY في Vercel Environment Variables.")
+    payload = {
+        "text": data.text,
+        "model_id": "eleven_multilingual_v2",
+        "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "speed": data.rate}
+    }
+    req = Request(
+        "https://api.elevenlabs.io/v1/text-to-speech/" + quote(data.voice_id, safe=""),
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"}
+    )
+    try:
+        with urlopen(req, timeout=60) as resp:
+            audio = resp.read(12_000_000)
+            content_type = (resp.headers.get("Content-Type") or "audio/mpeg").split(";")[0]
+        if not audio or not content_type.startswith("audio/"):
+            raise RuntimeError("invalid_audio")
+        return {"ok": True, "content_type": content_type, "audio_base64": base64.b64encode(audio).decode("ascii")}
+    except HTTPError as e:
+        detail = e.read(1200).decode("utf-8", "ignore")
+        low = detail.lower()
+        if e.code in (401, 403):
+            msg = "مفتاح ElevenLabs غير صالح أو ما عندوش الصلاحية المطلوبة."
+        elif e.code == 404:
+            msg = "Voice ID ما تلقاش. راجع Voice ID في حساب ElevenLabs."
+        elif e.code == 429:
+            msg = "وصلتي لحد الاستعمال أو الرصيد ديال ElevenLabs. راجع حسابك."
+        else:
+            msg = "ElevenLabs رفض طلب الصوت (HTTP %s)." % e.code
+        raise HTTPException(status_code=502, detail=msg)
+    except (URLError, TimeoutError):
+        raise HTTPException(status_code=504, detail="انتهت مهلة الاتصال بخدمة الصوت. عاود المحاولة.")
+    except Exception:
+        raise HTTPException(status_code=502, detail="تعذر إنشاء ملف الصوت من ElevenLabs.")
+
+def _hf_error_message(text):
+    raw = str(text or "")
+    low = raw.lower()
+    if "zerogpu" in low or "quota" in low or "runs limit" in low:
+        return "الحصة المجانية ديال التحريك سالات لليوم (Hugging Face). كتتجدد غداً على 00:00 UTC."
+    if "authenticate" in low or "invalid token" in low or "401" in low or "403" in low:
+        return "توكن Hugging Face ماشي صالح ولا ماشي مضبوط فإعدادات Vercel."
+    if "queue" in low or "busy" in low or "too many" in low:
+        return "السيرفر المجاني مشغول دابا. عاود المحاولة من بعد شوية."
+    return "تعذر تحريك الصورة. عاود المحاولة، وإلا كانت الحصة سالات كتتجدد غداً."
+
+def _hf_auth_header():
+    tok = hf_token()
+    return {"Authorization": "Bearer " + tok} if tok else {}
+
+def hf_upload_image(raw):
+    body, ctype = _multipart({}, [("files", "scene.jpg", "image/jpeg", raw)])
+    req = Request(HF_SPACE_URL + "/gradio_api/upload", data=body,
+                  headers={"Content-Type": ctype, **_hf_auth_header()})
+    with urlopen(req, timeout=45) as resp:
+        files = json.loads(resp.read(200_000).decode("utf-8", "ignore"))
+    if not isinstance(files, list) or not files:
+        raise RuntimeError("upload_failed")
+    return files[0]
+
+@app.post("/api/video/start")
+def start_video(data: VideoStartRequest):
+    if not hf_token():
+        raise HTTPException(status_code=503,
+                            detail="التحريك مازال ما متفعلش: خاص توكن Hugging Face فإعدادات Vercel.")
+    raw = _decode_ref(data.image_base64)
+    if not raw:
+        raise HTTPException(status_code=400, detail="الصورة اللي بغيت تحرك ماشي صالحة.")
+    try:
+        uploaded = hf_upload_image(raw)
+    except HTTPError as e:
+        raise HTTPException(status_code=502, detail=_hf_error_message(e.read(400).decode("utf-8", "ignore")))
+    except Exception:
+        raise HTTPException(status_code=504, detail="تعذر رفع الصورة لسيرفر التحريك. عاود المحاولة.")
+    motion = (data.prompt or "").strip() or DEFAULT_MOTION
+    payload = {"data": [{"path": uploaded, "meta": {"_type": "gradio.FileData"}}, None, motion, 4, HF_NEG,
+                        float(data.duration_seconds), 1, 1, 4200 + data.scene_number, True,
+                        5, "UniPCMultistep", 3, 16, False, True]}
+    req = Request(HF_SPACE_URL + "/gradio_api/call/generate_video",
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={"Content-Type": "application/json", **_hf_auth_header()})
+    try:
+        with urlopen(req, timeout=45) as resp:
+            body = json.loads(resp.read(200_000).decode("utf-8", "ignore"))
+    except HTTPError as e:
+        raise HTTPException(status_code=502, detail=_hf_error_message(e.read(400).decode("utf-8", "ignore")))
+    except (URLError, TimeoutError):
+        raise HTTPException(status_code=504, detail="انتهت مهلة الاتصال بسيرفر التحريك. عاود المحاولة.")
+    eid = (body or {}).get("event_id")
+    if not eid:
+        raise HTTPException(status_code=502, detail=_hf_error_message(json.dumps(body)[:400]))
+    return {"ok": True, "event_id": eid, "space": HF_SPACE, "scene_number": data.scene_number,
+            "state": "running", "message": "التحريك بدا. هاد العملية كتاخد من دقيقة حتى 3 دقايق."}
+
+def _video_url_from(item):
+    if isinstance(item, list):
+        item = item[0] if item else None
+    if isinstance(item, dict):
+        if item.get("url"):
+            return item["url"]
+        if item.get("path"):
+            return HF_SPACE_URL + "/gradio_api/file=" + str(item["path"])
+        for key in ("video", "file", "data"):
+            v = item.get(key)
+            found = _video_url_from(v) if isinstance(v, (dict, list)) else ""
+            if found:
+                return found
+    return ""
 
 # ---------- video provider: Wan 2.2 image-to-video on Hugging Face (free zeroGPU quota) ----------
 
