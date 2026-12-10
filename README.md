@@ -17,6 +17,7 @@
 ## Configure the provider
 Add `POLLINATIONS_API_KEY` in Vercel → Project Settings → Environment Variables, then redeploy.
 Never put the secret key in index.html or commit it to GitHub.
+The key is stored in Vercel as a Secret environment variable (Production) and is never committed here.
 Pollinations requires a secret key; availability, pricing, credits and model access can change. Review:
 https://gen.pollinations.ai/docs
 
