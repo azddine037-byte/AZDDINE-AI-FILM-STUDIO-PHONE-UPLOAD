@@ -27,30 +27,89 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
 <section class="card"><h2>🎬 المشاهد والصور</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
-<section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر خدمة خارجية وقد يكون محدوداً أو مدفوعاً حسب حساب المزود. لا تضع مفتاح API في هذه الصفحة؛ يجب إضافته كمتغير سري في Vercel باسم POLLINATIONS_API_KEY. الصور ليست فيديو MP4؛ الفيديو والصوت والتركيب مراحل لاحقة.</div></section>
+<section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. الصور ماشي فيديو MP4؛ الفيديو والصوت والتركيب مراحل لاحقة.</div></section>
 <div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
 <script>
-const $=id=>document.getElementById(id);let currentScenes=[];
+const $=id=>document.getElementById(id);
+let currentScenes=[], refImage=null, refScene=null;
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(d.detail||"وقع خطأ في الخادم");return d;}
-function showScene(s){const box=document.createElement("div");box.className="scene";box.id="scene-"+s.number;
-const h=document.createElement("b");h.textContent=`المشهد ${s.number} — ${s.seconds} ثانية`;
-const summary=document.createElement("div");summary.textContent=s.summary;
-const p=document.createElement("small");p.textContent="الوصف البصري: "+s.visual_prompt;
-const b=document.createElement("button");b.className="btn secondary";b.textContent="ولّد صورة هذا المشهد";
-const out=document.createElement("div");out.className="hint";out.style.marginTop="8px";
-b.onclick=()=>generateImage(s,b,out);box.append(h,summary,p,b,out);$("scenes").append(box);}
-async function generateImage(s,b,out){b.disabled=true;b.textContent="جاري توليد الصورة...";
-try{const d=await api("/api/images",{method:"POST",body:JSON.stringify({prompt:s.visual_prompt,characters:$("characters").value,style:$("style").value,aspect_ratio:$("ratio").value,scene_number:s.number})});
-out.innerHTML="";const img=document.createElement("img");img.src="data:"+d.content_type+";base64,"+d.image_base64;img.alt="صورة المشهد "+s.number;
-const a=document.createElement("a");a.href=img.src;a.download=`azddine-scene-${s.number}.jpg`;a.textContent="تحميل الصورة للهاتف";a.style.cssText="display:inline-block;color:#f4bd58;margin-top:9px";
-out.append(img,a);b.textContent="عاود توليد الصورة";
-}catch(e){out.textContent="تعذر التوليد: "+e.message;b.textContent="حاول مرة أخرى";}finally{b.disabled=false;}}
-$("start").onclick=async()=>{const script=$("script").value.trim();if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
-const b=$("start");b.disabled=true;b.textContent="جاري التحليل...";
-try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:+$("duration").value,language:$("language").value,visual_style:$("style").value})});
-currentScenes=j.scenes;$("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;$("scenes").innerHTML="";j.scenes.forEach(showScene);$("allImages").disabled=false;
-}catch(e){$("status").textContent="خطأ: "+e.message;}finally{b.disabled=false;b.textContent="حلّل السكريبت وقسم المشاهد";}};
-$("allImages").onclick=async()=>{const b=$("allImages");b.disabled=true;for(let i=0;i<currentScenes.length;i++){const s=currentScenes[i],box=$("scene-"+s.number),btn=box?.querySelector("button"),out=box?.querySelector(".hint");if(btn&&out&&!box.querySelector("img"))await generateImage(s,btn,out);$("status").textContent=`توليد الصور: ${i+1} من ${currentScenes.length}`;}$("status").textContent="سالات محاولة توليد الصور. شوف المشاهد وأعد محاولة أي صورة فشلات.";b.disabled=false;};
 
-fetch("/api/health?t="+Date.now()).then(r=>r.json()).then(d=>{if(d&&d.image_provider_configured===true){$("provider").textContent="مزود الصور جاهز ✅";}}).catch(()=>{});
+function setReference(num,b64){
+  refImage=b64;refScene=num;
+  document.querySelectorAll(".refbadge").forEach(el=>el.remove());
+  const box=$("scene-"+num);
+  if(box){const badge=document.createElement("div");badge.className="refbadge hint";
+    badge.style.cssText="margin-top:8px;color:#7ee787;font-weight:800";
+    badge.textContent="✅ هاد الصورة هي مرجع الشخصيات — باقي المشاهد غادي تستعملها";
+    box.prepend(badge);}
+  $("status").textContent="مرجع الشخصيات تحدّد من المشهد "+num+". دابا ولّد باقي المشاهد وغادي يبقاو بنفس الوجه واللباس.";
+}
+
+function addRefButton(num,b64,out){
+  if(refScene===num||out.querySelector(".makeref"))return;
+  const btn=document.createElement("button");btn.className="btn secondary makeref";
+  btn.textContent="استعمل هاد الصورة كمرجع للشخصيات";
+  btn.onclick=()=>{setReference(num,b64);out.querySelectorAll(".makeref").forEach(e=>e.remove());};
+  out.append(btn);
+}
+
+function showScene(s){
+  const box=document.createElement("div");box.className="scene";box.id="scene-"+s.number;
+  const h=document.createElement("b");h.textContent=`المشهد ${s.number} — ${s.seconds} ثانية`;
+  const summary=document.createElement("div");summary.textContent=s.summary;
+  const p=document.createElement("small");p.textContent="الوصف البصري: "+s.visual_prompt;
+  const b=document.createElement("button");b.className="btn secondary";b.textContent="ولّد صورة هذا المشهد";
+  const out=document.createElement("div");out.className="hint";out.style.marginTop="8px";
+  b.onclick=()=>generateImage(s,b,out);
+  box.append(h,summary,p,b,out);$("scenes").append(box);
+}
+
+async function generateImage(s,b,out){
+  b.disabled=true;b.textContent="جاري توليد الصورة...";
+  const useRef=refImage&&refScene!==s.number?refImage:"";
+  try{
+    const d=await api("/api/images",{method:"POST",body:JSON.stringify({prompt:s.visual_prompt,characters:$("characters").value,style:$("style").value,aspect_ratio:$("ratio").value,scene_number:s.number,reference_image:useRef})});
+    out.innerHTML="";
+    const img=document.createElement("img");img.src="data:"+d.content_type+";base64,"+d.image_base64;img.alt="صورة المشهد "+s.number;
+    const a=document.createElement("a");a.href=img.src;a.download=`azddine-scene-${s.number}.jpg`;a.textContent="تحميل الصورة للهاتف";a.style.cssText="display:inline-block;color:#f4bd58;margin-top:9px";
+    const meta=document.createElement("div");meta.className="hint";meta.style.cssText="margin-top:6px;color:#8198b1";
+    meta.textContent=(d.provider==="cloudflare"?"Cloudflare":"Pollinations")+(d.used_reference?" · بمرجع الشخصيات":" · بلا مرجع");
+    out.append(img,a,meta);
+    b.textContent="عاود توليد الصورة";
+    if(!refImage||refScene===s.number){setReference(s.number,d.image_base64);}
+    else{addRefButton(s.number,d.image_base64,out);}
+  }catch(e){out.textContent="تعذر التوليد: "+e.message;b.textContent="حاول مرة أخرى";}
+  finally{b.disabled=false;}
+}
+
+$("start").onclick=async()=>{
+  const script=$("script").value.trim();
+  if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
+  const b=$("start");b.disabled=true;b.textContent="جاري التحليل...";
+  refImage=null;refScene=null;
+  try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:+$("duration").value,language:$("language").value,visual_style:$("style").value})});
+    currentScenes=j.scenes;
+    $("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;
+    $("scenes").innerHTML="";j.scenes.forEach(showScene);$("allImages").disabled=false;
+  }catch(e){$("status").textContent="خطأ: "+e.message;}
+  finally{b.disabled=false;b.textContent="حلّل السكريبت وقسم المشاهد";}
+};
+
+$("allImages").onclick=async()=>{
+  const b=$("allImages");b.disabled=true;
+  for(let i=0;i<currentScenes.length;i++){
+    const s=currentScenes[i],box=$("scene-"+s.number),btn=box?.querySelector("button"),out=box?.querySelector(".hint");
+    if(btn&&out&&!box.querySelector("img"))await generateImage(s,btn,out);
+    $("status").textContent=`توليد الصور: ${i+1} من ${currentScenes.length}`;
+  }
+  $("status").textContent="سالات محاولة توليد الصور. شوف المشاهد وأعد محاولة أي صورة فشلات.";
+  b.disabled=false;
+};
+
+fetch("/api/health?t="+Date.now()).then(r=>r.json()).then(d=>{
+  if(d&&d.image_provider_configured===true){
+    const p=d.primary_provider==="cloudflare"?"Cloudflare":(d.primary_provider==="pollinations"?"Pollinations":"");
+    $("provider").textContent="مزود الصور جاهز ✅"+(p?" ("+p+")":"");
+  }
+}).catch(()=>{});
 </script></body></html>
