@@ -57,7 +57,7 @@ function showScene(s){
   const box=document.createElement("div");box.className="scene";box.id="scene-"+s.number;
   const h=document.createElement("b");h.textContent=`المشهد ${s.number} — ${s.seconds} ثانية`;
   const summary=document.createElement("div");summary.textContent=s.summary;
-  const p=document.createElement("small");p.textContent="الوصف البصري: "+s.visual_prompt;
+  const p=document.createElement("small");p.textContent="الوصف البصري: "+(s.visual_note||"");
   const b=document.createElement("button");b.className="btn secondary";b.textContent="ولّد صورة هذا المشهد";
   const out=document.createElement("div");out.className="hint";out.style.marginTop="8px";
   b.onclick=()=>generateImage(s,b,out);

@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.0.0")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.0.1")
 JOBS = {}
 LOCK = Lock()
 
@@ -48,7 +48,7 @@ def home():
 def health():
     cf = bool(os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("CLOUDFLARE_ACCOUNT_ID"))
     poll = bool(os.getenv("POLLINATIONS_API_KEY"))
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.0.0",
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.0.1",
             "image_provider_configured": bool(cf or poll),
             "primary_provider": "cloudflare" if cf else ("pollinations" if poll else None),
             "cloudflare_configured": cf, "pollinations_configured": poll}
@@ -96,14 +96,42 @@ def to_english(text):
             continue
     return text
 
+HEADER_KEYS = {
+    "العنوان", "النوع", "المدة", "اللغة", "التاريخ", "السجل", "عدد المشاهد", "الميزانية",
+    "الجمهور", "الأسلوب", "النبرة", "الملخص", "اللوجلاين", "العنوان المؤقت", "الحالة",
+    "title", "genre", "duration", "language", "date", "logline", "format", "style",
+    "tone", "audience", "budget", "scenes", "status",
+}
+HEADER_SPLIT = re.compile(r"[:：\-–—]")
+
+def strip_header(script):
+    """Drop the metadata header block (العنوان / النوع / المدة / اللغة ...) so it does not
+    become part of scene 1. Only short lines that start with a known key are removed."""
+    kept = []
+    for raw in (script or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        key = HEADER_SPLIT.split(line, 1)[0].strip().lower()
+        if key in HEADER_KEYS and len(line) <= 200:
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
 def split_scenes(script, minutes, style):
-    chunks = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+|\n+", script) if x.strip()]
-    if not chunks: chunks = [script.strip()]
+    body = strip_header(script) or (script or "").strip()
+    chunks = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+|\n+", body) if x.strip()]
+    deduped = []
+    for chunk in chunks:
+        if not deduped or deduped[-1] != chunk:
+            deduped.append(chunk)
+    chunks = deduped or [body.strip()]
     count = min(30, max(8, minutes * 5), len(chunks))
     groups = [[] for _ in range(count)]
     for i, chunk in enumerate(chunks): groups[min(i * count // len(chunks), count - 1)].append(chunk)
     seconds = max(5, round(minutes * 60 / count))
     return [{"number":i+1,"seconds":seconds,"summary":" ".join(g),
+             "visual_note":f"{style}, cinematic composition",
              "visual_prompt":f"{style}, cinematic composition, scene {i+1}: "+" ".join(g)[:700]}
             for i,g in enumerate(groups)]
 
