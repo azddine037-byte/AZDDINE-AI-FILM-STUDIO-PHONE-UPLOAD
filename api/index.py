@@ -5,7 +5,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 # api/index.py sits inside the api folder; index.html is one level above it.
@@ -397,6 +397,39 @@ def _video_url_from(item):
             if found:
                 return found
     return ""
+
+@app.get("/api/video/file")
+def video_file(event_id: str):
+    """Stream the finished clip from our own domain, so a phone never has to load it from the Space."""
+    if not event_id:
+        raise HTTPException(status_code=400, detail="ما كاينش رقم العملية.")
+    url = "%s/gradio_api/call/generate_video/%s" % (HF_SPACE_URL, event_id)
+    link, note = "", ""
+    try:
+        with urlopen(Request(url, headers=_hf_auth_header()), timeout=25) as resp:
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", "ignore").strip()
+                if line.startswith("event:"):
+                    note = line.split(":", 1)[1].strip()
+                    continue
+                if line.startswith("data:") and note == "complete":
+                    try:
+                        parsed = json.loads(line.split(":", 1)[1].strip())
+                    except Exception:
+                        continue
+                    link = _video_url_from(parsed)
+    except Exception:
+        link = ""
+    if not link:
+        raise HTTPException(status_code=404, detail="الفيديو مازال ما واجدش.")
+    try:
+        with urlopen(Request(link, headers=_hf_auth_header()), timeout=45) as resp:
+            data = resp.read(12_000_000)
+            ctype = (resp.headers.get("Content-Type") or "video/mp4").split(";")[0]
+    except Exception:
+        raise HTTPException(status_code=504, detail="تعذر تحميل الفيديو من السيرفر. عاود المحاولة.")
+    return Response(content=data, media_type=ctype if ctype.startswith("video/") else "video/mp4",
+                    headers={"Cache-Control": "no-store"})
 
 @app.get("/api/video/status")
 def video_status(event_id: str, wait_seconds: int = 20):
