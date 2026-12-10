@@ -1,4 +1,4 @@
-import base64, os, re, uuid
+import base64, json, os, re, uuid
 from pathlib import Path
 from threading import Lock
 from urllib.parse import quote, urlencode
@@ -17,7 +17,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="1.1.0")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="1.2.0")
 JOBS = {}
 LOCK = Lock()
 
@@ -43,8 +43,36 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "1.1.0",
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "1.2.0",
             "image_provider_configured": bool(os.getenv("POLLINATIONS_API_KEY"))}
+
+ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+
+def to_english(text):
+    """Translate an Arabic scene description to English for the image model.
+    Falls back to the original text if anything goes wrong."""
+    key = os.getenv("POLLINATIONS_API_KEY")
+    text = (text or "").strip()
+    if not key or not text or not ARABIC_RE.search(text):
+        return text
+    payload = json.dumps({
+        "model": "openai/gpt-4o-mini",
+        "temperature": 0.2,
+        "max_tokens": 400,
+        "messages": [
+            {"role": "system", "content": "You translate Arabic film-scene descriptions into concise, vivid English for an image-generation prompt. Keep character names and clothing details. Reply with the translation only, no commentary."},
+            {"role": "user", "content": text},
+        ],
+    }).encode("utf-8")
+    req = Request("https://gen.pollinations.ai/v1/chat/completions", data=payload,
+                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    try:
+        with urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read().decode("utf-8", "ignore"))
+        out = (data["choices"][0]["message"]["content"] or "").strip()
+        return out or text
+    except Exception:
+        return text
 
 def split_scenes(script, minutes, style):
     chunks = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+|\n+", script) if x.strip()]
@@ -81,9 +109,10 @@ def generate_image(data: ImageRequest):
     if not key:
         raise HTTPException(status_code=503, detail="خاص إعداد POLLINATIONS_API_KEY في Vercel Environment Variables قبل توليد الصور.")
     width,height = (576,1024) if data.aspect_ratio == "9:16" else (1024,576)
-    prompt = (f"{data.style}, professional cinematic film still, scene {data.scene_number}. "
-              f"Maintain character appearance consistently. {data.characters.strip()} "
-              f"{data.prompt}. Detailed environment, coherent lighting, no captions, no watermark.")
+    scene_en = to_english(f"{data.characters.strip()} {data.prompt}".strip())
+    prompt = (f"{data.style}, single cinematic film still, one frame, scene {data.scene_number}. "
+              f"Consistent character appearance. {scene_en}. "
+              f"Detailed environment, coherent lighting, no captions, no watermark, no grid, no collage.")
     params = urlencode({"model":"tongyi-mai/z-image-turbo","width":width,"height":height,
                         "safe":"true","seed":12000+data.scene_number})
     url = "https://gen.pollinations.ai/image/" + quote(prompt,safe="") + "?" + params
@@ -98,6 +127,10 @@ def generate_image(data: ImageRequest):
                     "scene_number":data.scene_number}
     except HTTPError as e:
         detail=e.read(1000).decode("utf-8","ignore")
+        if e.code == 402:
+            raise HTTPException(status_code=402, detail="الرصيد سالا فمزود الصور (Pollinations). عمّر الرصيد من عندهم ومن بعد عاود المحاولة.")
+        if e.code in (401, 403):
+            raise HTTPException(status_code=502, detail="المفتاح ديال مزود الصور ما بقاش صالح. راجع POLLINATIONS_API_KEY في إعدادات Vercel.")
         raise HTTPException(status_code=502,detail=f"مزود الصور رفض الطلب ({e.code}). راجع المفتاح أو الرصيد. {detail[:300]}")
     except (URLError,TimeoutError):
         raise HTTPException(status_code=504,detail="انتهت مهلة الاتصال بمزود الصور. حاول مرة أخرى.")
