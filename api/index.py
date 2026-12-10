@@ -1,4 +1,4 @@
-import base64, json, os, re, uuid
+import base64, json, os, random, re, uuid
 from pathlib import Path
 from threading import Lock
 from urllib.parse import quote, urlencode
@@ -46,6 +46,7 @@ class ImageRequest(BaseModel):
     aspect_ratio: str = "16:9"
     scene_number: int = Field(default=1, ge=1, le=100)
     reference_image: str = Field(default="", max_length=4_000_000)
+    seed: int = Field(default=0, ge=0, le=2_000_000_000)
 
 @app.get("/")
 def home():
@@ -148,31 +149,121 @@ def strip_header(script):
         kept.append(line)
     return "\n".join(kept)
 
+SCENE_HEAD = re.compile(
+    r"^\s*\*{0,2}\s*(?:المشهد|مشهد|scene)\s*([0-9\u0660-\u0669]+)\s*[:\uff1a\-\u2013\u2014.]?\s*",
+    re.I)
+TIMECODE = re.compile(r"^\s*\*{0,2}\s*\d{1,2}:\d{2}\s*[-\u2013\u2014]\s*\d{1,2}:\d{2}\s*\*{0,2}\s*$")
+LABEL_LINE = re.compile(r"^\s*\*{1,2}\s*([^*:\n]{1,40}?)\s*:?\s*\*{1,2}\s*:?\s*(.*)$")
+STRUCT_LOCATION = ("المكان", "الموقع", "الزمان", "المكان والزمان")
+STRUCT_ACTION = ("الوصف", "الحدث", "الحركة", "الفعل")
+STRUCT_DIALOGUE = ("الحوار", "الكلام", "الديالوج")
+STRUCT_SKIP = ("المدة", "الزمن", "الانتقال", "مؤثرات", "الموسيقى", "ملاحظة")
+SPEECH_CHARS_PER_SECOND = 18.0
+MIN_SHOT, MAX_SHOT = 3, 5
+
+def _scene_blocks(body):
+    """Group the script by his «مشهد N» headings; fall back to paragraphs."""
+    lines = [l.strip() for l in (body or "").splitlines() if l.strip()]
+    blocks, cur = [], None
+    for line in lines:
+        if SCENE_HEAD.match(line):
+            if cur: blocks.append(cur)
+            cur = [line]
+        elif cur is not None:
+            cur.append(line)
+    if cur: blocks.append(cur)
+    blocks = [b for b in blocks if len(b) > 1 or not SCENE_HEAD.match(b[0])]
+    if len(blocks) >= 2:
+        return blocks
+    chunks = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+|\n+", body or "") if x.strip()]
+    deduped = []
+    for c in chunks:
+        if not deduped or deduped[-1] != c: deduped.append(c)
+    return [[c] for c in deduped] or [[body or ""]]
+
+def _parse_scene(block):
+    """Split one scene block into location/action text, dialogue lines and speakers."""
+    location, action, dialogue, speakers = [], [], [], []
+    in_dialogue = False
+    declared = 0
+    for line in block:
+        if SCENE_HEAD.match(line):
+            rest = SCENE_HEAD.sub("", line).strip().strip("*").strip()
+            m = re.match(r"^(\d{1,2}):(\d{2})\s*[-\u2013\u2014]\s*(\d{1,2}):(\d{2})$", rest)
+            if m:
+                declared = (int(m.group(3)) * 60 + int(m.group(4))) - (int(m.group(1)) * 60 + int(m.group(2)))
+            elif rest:
+                action.append(rest)
+            continue
+        if TIMECODE.match(line):
+            m = re.match(r"^\s*\*{0,2}\s*(\d{1,2}):(\d{2})\s*[-\u2013\u2014]\s*(\d{1,2}):(\d{2})", line)
+            if m:
+                declared = (int(m.group(3)) * 60 + int(m.group(4))) - (int(m.group(1)) * 60 + int(m.group(2)))
+            continue
+        m = LABEL_LINE.match(line)
+        label = m.group(1).strip() if m else ""
+        rest = m.group(2).strip() if m else line.strip().strip("*").strip()
+        if label in STRUCT_LOCATION:
+            if rest: location.append(rest)
+            continue
+        if label in STRUCT_ACTION:
+            in_dialogue = False
+            if rest: action.append(rest)
+            continue
+        if label in STRUCT_DIALOGUE:
+            in_dialogue = True
+            if rest: dialogue.append(rest)
+            continue
+        if label in STRUCT_SKIP:
+            continue
+        if label:
+            if label not in speakers: speakers.append(label)
+            in_dialogue = True
+            if rest: dialogue.append(rest)
+        elif rest:
+            (dialogue if in_dialogue else action).append(rest)
+    return " ".join(location).strip(), " ".join(action).strip(), " ".join(dialogue).strip(), speakers, declared
+
 def split_scenes(script, minutes, style):
     body = strip_header(script) or (script or "").strip()
-    chunks = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+|\n+", body) if x.strip()]
-    deduped = []
-    for chunk in chunks:
-        if not deduped or deduped[-1] != chunk:
-            deduped.append(chunk)
-    chunks = deduped or [body.strip()]
-    count = min(30, max(8, minutes * 5), len(chunks))
-    groups = [[] for _ in range(count)]
-    for i, chunk in enumerate(chunks): groups[min(i * count // len(chunks), count - 1)].append(chunk)
-    seconds = max(5, round(minutes * 60 / count))
-    return [{"number":i+1,"seconds":seconds,"summary":" ".join(g),
-             "visual_note":f"{style}, cinematic composition",
-             "visual_prompt":f"{style}, cinematic composition, scene {i+1}: "+strip_dialogue_markers(" ".join(g))[:700]}
-            for i,g in enumerate(groups)]
+    blocks = _scene_blocks(body)
+    scenes = []
+    for i, block in enumerate(blocks):
+        location, action, dialogue, speakers, declared = _parse_scene(block)
+        visual = (location + ". " + action).strip(". ") or strip_dialogue_markers(" ".join(block))
+        spoken = declared or round(len(dialogue) / SPEECH_CHARS_PER_SECOND) or MIN_SHOT
+        seconds = max(MIN_SHOT, min(MAX_SHOT, int(spoken)))
+        scenes.append({
+            "number": i + 1,
+            "seconds": seconds,
+            "location": location,
+            "action": action,
+            "dialogue": dialogue,
+            "characters": speakers,
+            "summary": (action or dialogue)[:220],
+            "visual_note": f"{style}, cinematic composition",
+            "visual_prompt": f"{style}, cinematic composition, scene {i+1}: " + visual[:700],
+        })
+    total = sum(x["seconds"] for x in scenes)
+    return {
+        "scenes": scenes,
+        "plan": {
+            "scene_count": len(scenes),
+            "planned_seconds": total,
+            "clip_cap_seconds": MAX_SHOT,
+            "note": f"{len(scenes)} مشاهد × حتى {MAX_SHOT} ثواني = حوالي {len(scenes) * MAX_SHOT} ثانية في الفيلم النهائي.",
+        },
+    }
 
 @app.post("/api/jobs")
 def create_job(data: FilmRequest):
     jid = uuid.uuid4().hex[:12]
+    split = split_scenes(data.script, data.duration_minutes, data.visual_style)
     job = {"id":jid,"title":data.title,"status":"scenes_ready",
-           "message":"تم تقسيم السكريبت. ولّد صورة المشهد الأول، وهي غادي تولي مرجع الشخصيات فباقي المشاهد.",
+           "message":"تم تقسيم السكريبت حسب مشاهدك. ولّد صورة المشهد الأول، وهي غادي تولي مرجع الشخصيات فباقي المشاهد.",
            "duration_minutes":data.duration_minutes,"language":data.language,
            "visual_style":data.visual_style,
-           "scenes":split_scenes(data.script,data.duration_minutes,data.visual_style),"video_url":None}
+           "scenes":split["scenes"],"plan":split["plan"],"video_url":None}
     with LOCK: JOBS[jid] = job
     return job
 
@@ -290,7 +381,7 @@ def generate_image(data: ImageRequest):
     prompt = ("%s, single cinematic film still, one frame, scene %d. Consistent character appearance. %s. "
               "Detailed environment, coherent lighting, no captions, no watermark, no grid, no collage."
               % (data.style, data.scene_number, scene_en))
-    seed = 12000 + data.scene_number
+    seed = data.seed or random.randint(1, 2_000_000_000)
     ref = _decode_ref(data.reference_image)
     errors = []
     if cf:
@@ -532,12 +623,17 @@ def video_status(event_id: str, wait_seconds: int = 20):
                     data = resp.read(12_000_000)
                     ctype = (resp.headers.get("Content-Type") or "video/mp4").split(";")[0]
                 if data:
-                    return {"ok": True, "state": "done", "video_url": link,
-                            "content_type": ctype if ctype.startswith("video/") else "video/mp4",
-                            "video_base64": base64.b64encode(data).decode("ascii"),
-                            "message": "التحريك سالا. الفيديو واجد."}
+                    payload = {"ok": True, "state": "done", "video_url": link,
+                               "file_url": "/api/video/file?event_id=" + quote(event_id, safe=""),
+                               "content_type": ctype if ctype.startswith("video/") else "video/mp4",
+                               "message": "التحريك سالا. الفيديو واجد."}
+                    if len(data) <= 2_500_000:
+                        payload["video_base64"] = base64.b64encode(data).decode("ascii")
+                    return payload
             except Exception:
                 pass
-            return {"ok": True, "state": "done", "video_url": link, "message": "التحريك سالا. الفيديو واجد."}
+            return {"ok": True, "state": "done", "video_url": link,
+                    "file_url": "/api/video/file?event_id=" + quote(event_id, safe=""),
+                    "message": "التحريك سالا. الفيديو واجد."}
         return {"ok": True, "state": "running", "message": "مازال كيتحرك... عاود شوف من بعد شوية."}
     return {"ok": True, "state": state, "message": "مازال كيتحرك... عاود شوف من بعد شوية."}
