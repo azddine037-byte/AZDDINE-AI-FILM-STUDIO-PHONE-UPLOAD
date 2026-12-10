@@ -17,7 +17,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="1.2.0")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="1.3.0")
 JOBS = {}
 LOCK = Lock()
 
@@ -43,36 +43,52 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "1.2.0",
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "1.3.0",
             "image_provider_configured": bool(os.getenv("POLLINATIONS_API_KEY"))}
 
 ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+LATIN_RE = re.compile(r"[A-Za-z]")
+BAD_MARKERS = ("paid balance", "top up", "top-up", "pollinations account", "{url}", "error", "http")
+
+def _clean(out):
+    out = (out or "").strip().strip('"').strip()
+    low = out.lower()
+    if not out or len(out) < 3:
+        return ""
+    if any(m in low for m in BAD_MARKERS):
+        return ""
+    if not LATIN_RE.search(out) or ARABIC_RE.search(out):
+        return ""
+    return out
+
+def _google(text):
+    url = ("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ar&tl=en&dt=t&q="
+           + quote(text, safe=""))
+    with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=12) as resp:
+        data = json.loads(resp.read().decode("utf-8", "ignore"))
+    return " ".join(part[0] for part in data[0] if part and part[0])
+
+def _mymemory(text):
+    url = "https://api.mymemory.translated.net/get?langpair=ar%7Cen&q=" + quote(text, safe="")
+    with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=12) as resp:
+        data = json.loads(resp.read().decode("utf-8", "ignore"))
+    return (data.get("responseData") or {}).get("translatedText", "")
 
 def to_english(text):
     """Translate an Arabic scene description to English for the image model.
-    Falls back to the original text if anything goes wrong."""
-    key = os.getenv("POLLINATIONS_API_KEY")
+    Falls back to the original text when translation is unavailable or looks wrong."""
     text = (text or "").strip()
-    if not key or not text or not ARABIC_RE.search(text):
+    if not text or not ARABIC_RE.search(text):
         return text
-    payload = json.dumps({
-        "model": "openai/gpt-4o-mini",
-        "temperature": 0.2,
-        "max_tokens": 400,
-        "messages": [
-            {"role": "system", "content": "You translate Arabic film-scene descriptions into concise, vivid English for an image-generation prompt. Keep character names and clothing details. Reply with the translation only, no commentary."},
-            {"role": "user", "content": text},
-        ],
-    }).encode("utf-8")
-    req = Request("https://gen.pollinations.ai/v1/chat/completions", data=payload,
-                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-    try:
-        with urlopen(req, timeout=25) as resp:
-            data = json.loads(resp.read().decode("utf-8", "ignore"))
-        out = (data["choices"][0]["message"]["content"] or "").strip()
-        return out or text
-    except Exception:
-        return text
+    text = text[:1200]
+    for fn in (_google, _mymemory):
+        try:
+            out = _clean(fn(text))
+            if out:
+                return out
+        except Exception:
+            continue
+    return text
 
 def split_scenes(script, minutes, style):
     chunks = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+|\n+", script) if x.strip()]
@@ -107,7 +123,7 @@ def get_job(job_id: str):
 def generate_image(data: ImageRequest):
     key = os.getenv("POLLINATIONS_API_KEY")
     if not key:
-        raise HTTPException(status_code=503, detail="خاص إعداد POLLINATIONS_API_KEY في Vercel Environment Variables قبل توليد الصور.")
+        raise HTTPException(status_code=503, detail="خاص إعداد POLLINATIONS_API_KEY في Vercel (Production) قبل توليد الصور. إلا كنت كتشوف هاد الرسالة ف رابط Preview، حل رابط الإنتاج.")
     width,height = (576,1024) if data.aspect_ratio == "9:16" else (1024,576)
     scene_en = to_english(f"{data.characters.strip()} {data.prompt}".strip())
     prompt = (f"{data.style}, single cinematic film still, one frame, scene {data.scene_number}. "
