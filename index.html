@@ -27,7 +27,7 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
 <section class="card"><h2>🎬 المشاهد والصور</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
-<section class="card"><div class="notice">توليد الصور عبر خدمة خارجية وقد يكون محدوداً أو مدفوعاً حسب حساب المزود. لا تضع مفتاح API في هذه الصفحة؛ يجب إضافته كمتغير سري في Vercel باسم POLLINATIONS_API_KEY. الصور ليست فيديو MP4؛ الفيديو والصوت والتركيب مراحل لاحقة.</div></section>
+<section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر خدمة خارجية وقد يكون محدوداً أو مدفوعاً حسب حساب المزود. لا تضع مفتاح API في هذه الصفحة؛ يجب إضافته كمتغير سري في Vercel باسم POLLINATIONS_API_KEY. الصور ليست فيديو MP4؛ الفيديو والصوت والتركيب مراحل لاحقة.</div></section>
 <div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
 <script>
 const $=id=>document.getElementById(id);let currentScenes=[];
@@ -51,4 +51,6 @@ try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("t
 currentScenes=j.scenes;$("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;$("scenes").innerHTML="";j.scenes.forEach(showScene);$("allImages").disabled=false;
 }catch(e){$("status").textContent="خطأ: "+e.message;}finally{b.disabled=false;b.textContent="حلّل السكريبت وقسم المشاهد";}};
 $("allImages").onclick=async()=>{const b=$("allImages");b.disabled=true;for(let i=0;i<currentScenes.length;i++){const s=currentScenes[i],box=$("scene-"+s.number),btn=box?.querySelector("button"),out=box?.querySelector(".hint");if(btn&&out&&!box.querySelector("img"))await generateImage(s,btn,out);$("status").textContent=`توليد الصور: ${i+1} من ${currentScenes.length}`;}$("status").textContent="سالات محاولة توليد الصور. شوف المشاهد وأعد محاولة أي صورة فشلات.";b.disabled=false;};
+
+fetch("/api/health?t="+Date.now()).then(r=>r.json()).then(d=>{if(d&&d.image_provider_configured===true){$("provider").textContent="مزود الصور جاهز ✅";}}).catch(()=>{});
 </script></body></html>
