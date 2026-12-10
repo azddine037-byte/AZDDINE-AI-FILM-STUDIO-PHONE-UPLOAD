@@ -1,68 +1,54 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#081321">
-<title>AZDDINE AI FILM STUDIO</title>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#081321"><title>AZDDINE AI FILM STUDIO</title>
 <style>
-:root{--bg:#081321;--panel:#122238;--line:#29415d;--text:#edf5ff;--muted:#a6bad0;--gold:#f4bd58;--green:#56d6a4}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#1b3b5b 0,transparent 36%),var(--bg);color:var(--text);font-family:system-ui,sans-serif}
-main{max-width:850px;margin:auto;padding:16px 13px 42px}.top{display:flex;align-items:center;gap:12px;margin:8px 0 18px}.logo{width:50px;height:50px;border-radius:15px;background:linear-gradient(135deg,#ffd477,#b96a20);display:grid;place-items:center;color:#201403;font-size:26px}
-h1{font-size:19px;margin:0}.sub{color:var(--muted);font-size:12px}.card{background:linear-gradient(145deg,#142740,#0e1b2c);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
-h2{font-size:16px;margin:0 0 10px}.hint{font-size:12px;color:var(--muted);line-height:1.8}label{display:block;font-size:13px;margin:12px 0 7px}
-textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;border-radius:12px;color:var(--text);padding:12px;font:inherit;outline:none}textarea{min-height:190px;resize:vertical;line-height:1.8}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{border:0;border-radius:13px;padding:14px;font-weight:800;font-size:15px;cursor:pointer;width:100%;background:linear-gradient(100deg,#f5c15e,#e99b3b);color:#211605;margin-top:14px}.btn:disabled{opacity:.55}
+:root{--bg:#081321;--panel:#14263d;--line:#2b4664;--txt:#eff6ff;--muted:#a8bdd2;--gold:#f4bd58}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#1b3b5b 0,transparent 36%),var(--bg);color:var(--txt);font-family:system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:16px 13px 42px}.top{display:flex;align-items:center;gap:12px;margin:8px 0 18px}.logo{width:50px;height:50px;border-radius:15px;background:linear-gradient(135deg,#ffd477,#b96a20);display:grid;place-items:center;color:#201403;font-size:26px}
+h1{font-size:19px;margin:0}.sub,.hint{color:var(--muted);font-size:12px;line-height:1.8}.card{background:linear-gradient(145deg,#142740,#0e1b2c);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
+h2{font-size:16px;margin:0 0 10px}label{display:block;font-size:13px;margin:12px 0 7px}
+textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;border-radius:12px;color:var(--txt);padding:12px;font:inherit;outline:none}textarea{min-height:180px;resize:vertical;line-height:1.8}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{border:0;border-radius:13px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;width:100%;background:linear-gradient(100deg,#f5c15e,#e99b3b);color:#211605;margin-top:12px}.btn.secondary{background:#1b3856;color:#edf6ff;border:1px solid #3b5a79}.btn:disabled{opacity:.5;cursor:wait}
 .status{padding:12px;border-radius:12px;background:#091727;border:1px solid var(--line);font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
-.scene{padding:11px 0;border-bottom:1px solid var(--line)}.scene:last-child{border:0}.scene b{color:var(--gold)}.scene small{display:block;color:var(--muted);margin-top:5px;line-height:1.6}
-.notice{border-right:3px solid var(--gold);padding:9px 12px;background:#2a2418;border-radius:8px;color:#f8dfb0;font-size:12px;line-height:1.8}
-.foot{text-align:center;color:#8198b1;font-size:11px;margin-top:20px}
+.scene{padding:13px 0;border-bottom:1px solid var(--line)}.scene b{color:var(--gold)}.scene small{display:block;color:var(--muted);margin-top:5px;line-height:1.7}.scene img{width:100%;display:block;border-radius:12px;margin-top:10px;border:1px solid #36516d}.notice{border-right:3px solid var(--gold);padding:10px 12px;background:#2a2418;border-radius:8px;color:#f8dfb0;font-size:12px;line-height:1.8}.foot{text-align:center;color:#8198b1;font-size:11px;margin-top:20px}
 @media(max-width:520px){.row{grid-template-columns:1fr}}
-</style>
-</head>
-<body><main>
+</style></head><body><main>
 <header class="top"><div class="logo">🎬</div><div><h1>AZDDINE AI FILM STUDIO</h1><div class="sub">استوديو صناعة الأفلام بالذكاء الاصطناعي</div></div></header>
-<section class="card">
-<h2>🎞️ مشروع فيلم جديد</h2>
-<div class="hint">دخل السكريبت وحدد الإعدادات. النسخة الحالية كتقسم السيناريو إلى مشاهد وأوصاف بصرية؛ إنشاء MP4 يحتاج محرك توليد خارجي.</div>
-<label for="title">عنوان الفيلم</label><input id="title" maxlength="100" placeholder="مثلاً: سر القرية القديمة">
-<label for="script">السكريبت</label><textarea id="script" placeholder="لصق هنا القصة أو السيناريو كامل..."></textarea>
-<div class="row">
-<div><label for="duration">المدة المستهدفة</label><select id="duration"><option value="2">دقيقتان</option><option value="3" selected>3 دقائق</option><option value="4">4 دقائق</option><option value="5">5 دقائق</option></select></div>
-<div><label for="language">لغة الحوار</label><select id="language"><option value="ar-MA">الدارجة المغربية</option><option value="ar">العربية الفصحى</option><option value="en">English</option><option value="fr">Français</option></select></div>
-</div>
-<label for="style">الأسلوب البصري</label><select id="style"><option value="cinematic realistic">سينمائي واقعي</option><option value="3D animation">أنيميشن ثلاثي الأبعاد</option><option value="anime">أنمي</option><option value="documentary">وثائقي</option></select>
-<button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button>
-</section>
+<section class="card"><h2>🎞️ مشروع فيلم جديد</h2>
+<div class="hint">حلّل السكريبت، قسمه إلى مشاهد، ثم ولّد صورة لكل مشهد. توليد الصور يحتاج مزوداً خارجياً ومفتاح API في إعدادات Vercel.</div>
+<label>عنوان الفيلم</label><input id="title" maxlength="100" placeholder="مثلاً: سر القرية القديمة">
+<label>السكريبت</label><textarea id="script" placeholder="لصق هنا القصة أو السيناريو كامل..."></textarea>
+<label>وصف الشخصيات الثابت</label><textarea id="characters" style="min-height:76px" placeholder="مثلاً: آدم، شاب في الثلاثينات، شعر أسود قصير، معطف بني..."></textarea>
+<div class="row"><div><label>المدة</label><select id="duration"><option value="2">دقيقتان</option><option value="3" selected>3 دقائق</option><option value="4">4 دقائق</option><option value="5">5 دقائق</option></select></div>
+<div><label>لغة الحوار</label><select id="language"><option value="ar-MA">الدارجة المغربية</option><option value="ar">العربية الفصحى</option><option value="en">English</option><option value="fr">Français</option></select></div></div>
+<div class="row"><div><label>الأسلوب البصري</label><select id="style"><option value="cinematic realistic">سينمائي واقعي</option><option value="3D animation">أنيميشن ثلاثي الأبعاد</option><option value="anime">أنمي</option><option value="documentary">وثائقي</option></select></div>
+<div><label>أبعاد الصور</label><select id="ratio"><option value="16:9">أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select></div></div>
+<button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
-<section class="card"><h2>🎬 المشاهد</h2><div id="scenes" class="hint">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
-<section class="card"><div class="notice">تنبيه: هاد النسخة ما كتنتجش MP4 بعد. خاص ربط مزود خارجي لتوليد الصور والفيديو والصوت ثم تركيب الفيلم.</div></section>
-<div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div>
-</main>
+<section class="card"><h2>🎬 المشاهد والصور</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
+<section class="card"><div class="notice">توليد الصور عبر خدمة خارجية وقد يكون محدوداً أو مدفوعاً حسب حساب المزود. لا تضع مفتاح API في هذه الصفحة؛ يجب إضافته كمتغير سري في Vercel باسم POLLINATIONS_API_KEY. الصور ليست فيديو MP4؛ الفيديو والصوت والتركيب مراحل لاحقة.</div></section>
+<div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
 <script>
-const $=id=>document.getElementById(id);
-async function api(path,options={}) {
- const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
- const data=await response.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));
- if(!response.ok) throw new Error(data.detail||"وقع خطأ في الخادم");
- return data;
-}
-$("start").addEventListener("click",async()=>{
- const script=$("script").value.trim();
- if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
- const button=$("start");button.disabled=true;button.textContent="جاري التحليل...";
- try{
-  const job=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:Number($("duration").value),language:$("language").value,visual_style:$("style").value})});
-  $("status").textContent=`العنوان: ${job.title}\nالحالة: ${job.status}\n${job.message}`;
-  $("scenes").innerHTML="";
-  job.scenes.forEach(scene=>{
-   const box=document.createElement("div");box.className="scene";
-   const heading=document.createElement("b");heading.textContent=`المشهد ${scene.number} — ${scene.seconds} ثانية`;
-   const summary=document.createElement("div");summary.textContent=scene.summary;
-   const prompt=document.createElement("small");prompt.textContent="الوصف البصري: "+scene.visual_prompt;
-   box.append(heading,summary,prompt);$("scenes").append(box);
-  });
- }catch(e){$("status").textContent="خطأ: "+e.message;}
- finally{button.disabled=false;button.textContent="حلّل السكريبت وقسم المشاهد";}
-});
+const $=id=>document.getElementById(id);let currentScenes=[];
+async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(d.detail||"وقع خطأ في الخادم");return d;}
+function showScene(s){const box=document.createElement("div");box.className="scene";box.id="scene-"+s.number;
+const h=document.createElement("b");h.textContent=`المشهد ${s.number} — ${s.seconds} ثانية`;
+const summary=document.createElement("div");summary.textContent=s.summary;
+const p=document.createElement("small");p.textContent="الوصف البصري: "+s.visual_prompt;
+const b=document.createElement("button");b.className="btn secondary";b.textContent="ولّد صورة هذا المشهد";
+const out=document.createElement("div");out.className="hint";out.style.marginTop="8px";
+b.onclick=()=>generateImage(s,b,out);box.append(h,summary,p,b,out);$("scenes").append(box);}
+async function generateImage(s,b,out){b.disabled=true;b.textContent="جاري توليد الصورة...";
+try{const d=await api("/api/images",{method:"POST",body:JSON.stringify({prompt:s.visual_prompt,characters:$("characters").value,style:$("style").value,aspect_ratio:$("ratio").value,scene_number:s.number})});
+out.innerHTML="";const img=document.createElement("img");img.src="data:"+d.content_type+";base64,"+d.image_base64;img.alt="صورة المشهد "+s.number;
+const a=document.createElement("a");a.href=img.src;a.download=`azddine-scene-${s.number}.jpg`;a.textContent="تحميل الصورة للهاتف";a.style.cssText="display:inline-block;color:#f4bd58;margin-top:9px";
+out.append(img,a);b.textContent="عاود توليد الصورة";
+}catch(e){out.textContent="تعذر التوليد: "+e.message;b.textContent="حاول مرة أخرى";}finally{b.disabled=false;}}
+$("start").onclick=async()=>{const script=$("script").value.trim();if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
+const b=$("start");b.disabled=true;b.textContent="جاري التحليل...";
+try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:+$("duration").value,language:$("language").value,visual_style:$("style").value})});
+currentScenes=j.scenes;$("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;$("scenes").innerHTML="";j.scenes.forEach(showScene);$("allImages").disabled=false;
+}catch(e){$("status").textContent="خطأ: "+e.message;}finally{b.disabled=false;b.textContent="حلّل السكريبت وقسم المشاهد";}};
+$("allImages").onclick=async()=>{const b=$("allImages");b.disabled=true;for(let i=0;i<currentScenes.length;i++){const s=currentScenes[i],box=$("scene-"+s.number),btn=box?.querySelector("button"),out=box?.querySelector(".hint");if(btn&&out&&!box.querySelector("img"))await generateImage(s,btn,out);$("status").textContent=`توليد الصور: ${i+1} من ${currentScenes.length}`;}$("status").textContent="سالات محاولة توليد الصور. شوف المشاهد وأعد محاولة أي صورة فشلات.";b.disabled=false;};
 </script></body></html>
