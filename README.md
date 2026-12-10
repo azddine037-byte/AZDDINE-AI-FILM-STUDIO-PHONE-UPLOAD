@@ -1,20 +1,24 @@
-# AZDDINE AI FILM STUDIO - root page fix
+# AZDDINE AI FILM STUDIO — Image Stage
 
-Repository layout (the `api` folder is required):
+## Repository structure
 - index.html
-- requirements.txt
 - vercel.json
+- requirements.txt
+- README.md
 - api/index.py
 
-`api/index.py` holds the FastAPI app: `/` returns the root `index.html`, `/api/health` reports status, and `/api/jobs` splits a script into scenes. `vercel.json` bundles `index.html` with the function so the `/` route can find it.
+## New functionality
+- Script splitting into scenes.
+- Image generation per scene through Pollinations API.
+- 16:9 and 9:16 image sizes.
+- Character-description field to include consistent character details.
+- Download each generated image to the phone.
 
-Vercel settings:
-- Root Directory: `./`
-- Framework preset: FastAPI
-- No custom output directory.
+## Configure the provider
+Add `POLLINATIONS_API_KEY` in Vercel → Project Settings → Environment Variables, then redeploy.
+Never put the secret key in index.html or commit it to GitHub.
+Pollinations requires a secret key; availability, pricing, credits and model access can change. Review:
+https://gen.pollinations.ai/docs
 
-Test:
-1. Open `/` - the studio interface should load.
-2. Open `/api/health` - JSON should show `"ok": true`.
-
-Current functionality: script splitting and scene prompt preparation only. No MP4 generation engine is connected yet. Long-running video generation needs a separate worker/provider and persistent storage.
+## Limitations
+This stage generates still images, not video clips or a finished MP4. The browser receives each image and lets you download it; persistent cloud image storage is not included.
