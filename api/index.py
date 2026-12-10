@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.1.0")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.1.1")
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
 
@@ -57,7 +57,7 @@ def home():
 def health():
     cf = bool(os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("CLOUDFLARE_ACCOUNT_ID"))
     poll = bool(os.getenv("POLLINATIONS_API_KEY"))
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.1.0",
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.1.1",
             "image_provider_configured": bool(cf or poll),
             "primary_provider": "cloudflare" if cf else ("pollinations" if poll else None),
             "cloudflare_configured": cf, "pollinations_configured": poll,
