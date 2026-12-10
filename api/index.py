@@ -468,6 +468,17 @@ def video_status(event_id: str, wait_seconds: int = 20):
     if state == "done":
         link = _video_url_from(result)
         if link:
+            try:
+                with urlopen(Request(link, headers=_hf_auth_header()), timeout=40) as resp:
+                    data = resp.read(12_000_000)
+                    ctype = (resp.headers.get("Content-Type") or "video/mp4").split(";")[0]
+                if data:
+                    return {"ok": True, "state": "done", "video_url": link,
+                            "content_type": ctype if ctype.startswith("video/") else "video/mp4",
+                            "video_base64": base64.b64encode(data).decode("ascii"),
+                            "message": "التحريك سالا. الفيديو واجد."}
+            except Exception:
+                pass
             return {"ok": True, "state": "done", "video_url": link, "message": "التحريك سالا. الفيديو واجد."}
         return {"ok": True, "state": "running", "message": "مازال كيتحرك... عاود شوف من بعد شوية."}
     return {"ok": True, "state": state, "message": "مازال كيتحرك... عاود شوف من بعد شوية."}
