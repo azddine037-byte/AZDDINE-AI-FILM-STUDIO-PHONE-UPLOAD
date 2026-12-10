@@ -27,7 +27,7 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
 <section class="card"><h2>🎬 المشاهد والصور</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
-<section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. الصور ماشي فيديو MP4؛ الفيديو والصوت والتركيب مراحل لاحقة.</div></section>
+<section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. التحريك (فيديو 3-4 تواني) عبر Wan 2.2 على Hugging Face: مجاني بحد صغير فالنهار (2-4 كليبات)، كتتجدد غداً. الصوت والتركيب مراحل لاحقة.</div></section>
 <div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
 <script>
 const $=id=>document.getElementById(id);
@@ -74,12 +74,41 @@ async function generateImage(s,b,out){
     const a=document.createElement("a");a.href=img.src;a.download=`azddine-scene-${s.number}.jpg`;a.textContent="تحميل الصورة للهاتف";a.style.cssText="display:inline-block;color:#f4bd58;margin-top:9px";
     const meta=document.createElement("div");meta.className="hint";meta.style.cssText="margin-top:6px;color:#8198b1";
     meta.textContent=(d.provider==="cloudflare"?"Cloudflare":"Pollinations")+(d.used_reference?" · بمرجع الشخصيات":" · بلا مرجع");
-    out.append(img,a,meta);
+    const animBtn=document.createElement("button");animBtn.className="btn secondary";animBtn.textContent="🎬 حرّك هاد الصورة (فيديو 3-4 تواني)";animBtn.style.marginTop="10px";
+    const animOut=document.createElement("div");animOut.className="hint";animOut.style.marginTop="8px";
+    animBtn.onclick=()=>animateScene(s.number,d.image_base64,animBtn,animOut);
+    out.append(img,a,meta,animBtn,animOut);
     b.textContent="عاود توليد الصورة";
     if(!refImage||refScene===s.number){setReference(s.number,d.image_base64);}
     else{addRefButton(s.number,d.image_base64,out);}
   }catch(e){out.textContent="تعذر التوليد: "+e.message;b.textContent="حاول مرة أخرى";}
   finally{b.disabled=false;}
+}
+
+async function animateScene(num,b64,btn,holder){
+  btn.disabled=true;const label=btn.textContent;btn.textContent="جاري التحريك... (دقيقة حتى 3)";
+  try{
+    const st=await api("/api/video/start",{method:"POST",body:JSON.stringify({image_base64:b64,prompt:"",scene_number:num})});
+    holder.textContent=st.message||"التحريك بدا...";
+    let tries=0;
+    const poll=async()=>{
+      tries++;
+      try{
+        const r=await api("/api/video/status?event_id="+encodeURIComponent(st.event_id)+"&wait_seconds=20");
+        if(r.state==="done"&&r.video_url){
+          holder.innerHTML="";
+          const v=document.createElement("video");v.src=r.video_url;v.controls=true;v.playsInline=true;v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
+          const dl=document.createElement("a");dl.href=r.video_url;dl.target="_blank";dl.textContent="تحميل الفيديو";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
+          holder.append(v,dl);
+          btn.textContent="🎬 عاود التحريك";btn.disabled=false;return;
+        }
+        if(r.state==="error"){holder.textContent=r.message||"تعذر التحريك.";btn.textContent=label;btn.disabled=false;return;}
+        holder.textContent=(r.message||"مازال كيتحرك...")+" ("+tries+")";
+        if(tries<8){setTimeout(poll,3000);}else{holder.textContent="التحريك كياخد وقت. عاود ضغط على الزر من بعد شوية.";btn.textContent=label;btn.disabled=false;}
+      }catch(e){holder.textContent="تعذر متابعة التحريك: "+e.message;btn.textContent=label;btn.disabled=false;}
+    };
+    setTimeout(poll,4000);
+  }catch(e){holder.textContent="تعذر التحريك: "+e.message;btn.textContent=label;btn.disabled=false;}
 }
 
 $("start").onclick=async()=>{
