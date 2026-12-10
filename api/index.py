@@ -1,26 +1,25 @@
-import re
-import uuid
+import base64, os, re, uuid
 from pathlib import Path
 from threading import Lock
-
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-# api/index.py is inside the api folder; index.html is one level above it.
+# api/index.py sits inside the api folder; index.html is one level above it.
 # Look in the app's own folder and its parents too, so the page is found
 # whether Vercel bundles index.html at the project root or beside the function.
 _HERE = Path(__file__).resolve().parent
-PROJECT_ROOT = _HERE.parent
-HTML_FILE = next(
+ROOT = _HERE.parent
+HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
-    PROJECT_ROOT / "index.html",
+    ROOT / "index.html",
 )
-
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="1.0.1")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="1.1.0")
 JOBS = {}
 LOCK = Lock()
-
 
 class FilmRequest(BaseModel):
     title: str = Field(default="فيلم جديد", max_length=100)
@@ -29,62 +28,76 @@ class FilmRequest(BaseModel):
     language: str = "ar-MA"
     visual_style: str = "cinematic realistic"
 
+class ImageRequest(BaseModel):
+    prompt: str = Field(min_length=5, max_length=1800)
+    characters: str = Field(default="", max_length=700)
+    style: str = Field(default="cinematic realistic", max_length=80)
+    aspect_ratio: str = "16:9"
+    scene_number: int = Field(default=1, ge=1, le=100)
 
 @app.get("/")
 def home():
-    if not HTML_FILE.is_file():
+    if not HTML.is_file():
         raise HTTPException(status_code=500, detail="index.html ما كاينش فالجذر ديال المشروع.")
-    return FileResponse(HTML_FILE, media_type="text/html")
-
+    return FileResponse(HTML, media_type="text/html")
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "1.0.1"}
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "1.1.0",
+            "image_provider_configured": bool(os.getenv("POLLINATIONS_API_KEY"))}
 
-
-def split_scenes(script: str, minutes: int, style: str):
+def split_scenes(script, minutes, style):
     chunks = [x.strip() for x in re.split(r"(?<=[.!؟?])\s+|\n+", script) if x.strip()]
-    if not chunks:
-        chunks = [script.strip()]
+    if not chunks: chunks = [script.strip()]
     count = min(30, max(8, minutes * 5), len(chunks))
     groups = [[] for _ in range(count)]
-    for i, chunk in enumerate(chunks):
-        groups[min(i * count // len(chunks), count - 1)].append(chunk)
+    for i, chunk in enumerate(chunks): groups[min(i * count // len(chunks), count - 1)].append(chunk)
     seconds = max(5, round(minutes * 60 / count))
-    return [
-        {
-            "number": i + 1,
-            "seconds": seconds,
-            "summary": " ".join(group),
-            "visual_prompt": f"{style}, cinematic lighting, consistent characters, scene {i + 1}: " + " ".join(group)[:700],
-        }
-        for i, group in enumerate(groups)
-    ]
-
+    return [{"number":i+1,"seconds":seconds,"summary":" ".join(g),
+             "visual_prompt":f"{style}, cinematic composition, scene {i+1}: "+" ".join(g)[:700]}
+            for i,g in enumerate(groups)]
 
 @app.post("/api/jobs")
 def create_job(data: FilmRequest):
-    job_id = uuid.uuid4().hex[:12]
-    job = {
-        "id": job_id,
-        "title": data.title,
-        "status": "needs_provider",
-        "message": "تم تقسيم السكريبت بنجاح. لم يتم إنشاء MP4 بعد؛ يلزم ربط محرك توليد خارجي.",
-        "duration_minutes": data.duration_minutes,
-        "language": data.language,
-        "visual_style": data.visual_style,
-        "scenes": split_scenes(data.script, data.duration_minutes, data.visual_style),
-        "video_url": None,
-    }
-    with LOCK:
-        JOBS[job_id] = job
+    jid = uuid.uuid4().hex[:12]
+    job = {"id":jid,"title":data.title,"status":"scenes_ready",
+           "message":"تم تقسيم السكريبت. تقدر تولّد صورة لكل مشهد إذا تم إعداد مفتاح مزود الصور.",
+           "duration_minutes":data.duration_minutes,"language":data.language,
+           "visual_style":data.visual_style,
+           "scenes":split_scenes(data.script,data.duration_minutes,data.visual_style),"video_url":None}
+    with LOCK: JOBS[jid] = job
     return job
-
 
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str):
     with LOCK:
         job = JOBS.get(job_id)
-        if job is None:
-            raise HTTPException(status_code=404, detail="المشروع غير موجود مؤقتاً.")
+        if job is None: raise HTTPException(status_code=404, detail="المشروع غير موجود مؤقتاً.")
         return job
+
+@app.post("/api/images")
+def generate_image(data: ImageRequest):
+    key = os.getenv("POLLINATIONS_API_KEY")
+    if not key:
+        raise HTTPException(status_code=503, detail="خاص إعداد POLLINATIONS_API_KEY في Vercel Environment Variables قبل توليد الصور.")
+    width,height = (576,1024) if data.aspect_ratio == "9:16" else (1024,576)
+    prompt = (f"{data.style}, professional cinematic film still, scene {data.scene_number}. "
+              f"Maintain character appearance consistently. {data.characters.strip()} "
+              f"{data.prompt}. Detailed environment, coherent lighting, no captions, no watermark.")
+    params = urlencode({"model":"tongyi-mai/z-image-turbo","width":width,"height":height,
+                        "safe":"true","seed":12000+data.scene_number})
+    url = "https://gen.pollinations.ai/image/" + quote(prompt,safe="") + "?" + params
+    req = Request(url,headers={"Authorization":"Bearer "+key,"Accept":"image/jpeg,image/png,image/webp"})
+    try:
+        with urlopen(req,timeout=55) as resp:
+            ctype = resp.headers.get("Content-Type","image/jpeg").split(";")[0]
+            raw = resp.read(5_000_000)
+            if not ctype.startswith("image/") or not raw:
+                raise HTTPException(status_code=502,detail="مزود الصور رجّع جواباً غير صالح.")
+            return {"ok":True,"content_type":ctype,"image_base64":base64.b64encode(raw).decode("ascii"),
+                    "scene_number":data.scene_number}
+    except HTTPError as e:
+        detail=e.read(1000).decode("utf-8","ignore")
+        raise HTTPException(status_code=502,detail=f"مزود الصور رفض الطلب ({e.code}). راجع المفتاح أو الرصيد. {detail[:300]}")
+    except (URLError,TimeoutError):
+        raise HTTPException(status_code=504,detail="انتهت مهلة الاتصال بمزود الصور. حاول مرة أخرى.")
