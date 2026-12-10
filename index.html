@@ -37,6 +37,20 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <button class="btn" id="makeVoice">🔊 إنشاء وتشغيل الصوت</button><div id="voiceStatus" class="status" style="margin-top:10px">اختار المزود وكتب الحوار للبدء.</div><audio id="voicePlayer" controls style="display:none;width:100%;margin-top:10px"></audio><a id="voiceDownload" hidden style="display:inline-block;color:#f4bd58;margin-top:9px" download="azddine-dialogue.mp3">تحميل الصوت MP3</a>
 </section>
 <section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. التحريك (فيديو 3-4 تواني) عبر Wan 2.2 على Hugging Face: مجاني بحد صغير فالنهار (2-4 كليبات)، كتتجدد غداً. الصوت والتركيب مراحل لاحقة.</div></section>
+<section class="card" id="filmEditor">
+<h2>🧩 المرحلة الخامسة: AZDDINE AI FILM EDITOR</h2>
+<div class="notice">حمّل مقاطع المشاهد من الأعلى، ثم اختارها هنا بالترتيب. تقدر تزيد صوت الحوار والموسيقى، وتصدّر الفيلم من الهاتف. التصدير كيتدار داخل المتصفح؛ الصيغة كتكون MP4 إلا كان المتصفح كيدعمها، وإلا WebM.</div>
+<label>🎬 مقاطع الفيديو — اختارهم بالترتيب ديال المشاهد</label><input id="editClips" type="file" accept="video/*" multiple>
+<div id="clipList" class="status" style="margin-top:8px">مازال ما اخترتي حتى مقطع.</div>
+<div class="row"><div><label>🎙️ ملف الحوار / التعليق الصوتي</label><input id="editVoice" type="file" accept="audio/*"></div><div><label>🎵 الموسيقى الخلفية (اختياري)</label><input id="editMusic" type="file" accept="audio/*"></div></div>
+<div class="row"><div><label>مستوى صوت الحوار</label><input id="voiceVolume" type="range" min="0" max="1" step="0.05" value="1"></div><div><label>مستوى الموسيقى</label><input id="musicVolume" type="range" min="0" max="1" step="0.05" value="0.18"></div></div>
+<div class="row"><div><label>جودة التصدير</label><select id="exportQuality"><option value="720">720p — أخف على الهاتف</option><option value="1080">1080p — يحتاج ذاكرة أكثر</option></select></div><div><label>شكل الفيديو</label><select id="exportRatio"><option value="16:9">أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select></div></div>
+<canvas id="editCanvas" width="1280" height="720" style="width:100%;background:#02070d;border-radius:12px;margin-top:12px"></canvas>
+<div id="editorStatus" class="status" style="margin-top:10px">اختار مقاطع الفيديو باش تبدا عملية المونتاج.</div>
+<button class="btn" id="exportFilm" disabled>🚀 ركّب الفيلم وصدّرو</button>
+<a id="filmDownload" hidden class="btn secondary" style="display:block;text-align:center;text-decoration:none" download="AZDDINE-AI-FILM.webm">⬇️ تحميل الفيلم النهائي</a>
+</section>
+
 <div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
 <script>
 const $=id=>document.getElementById(id);
@@ -204,6 +218,60 @@ $("makeVoice").onclick=async()=>{
     status.textContent="الصوت الاحترافي واجد. تقدر تسمعو أو تحمل ملف MP3.";await player.play().catch(()=>{});
   }catch(e){status.textContent="تعذر إنشاء الصوت: "+e.message;}finally{btn.disabled=false;}
 };
+
+// ---------- Browser film editor: local clips + optional dialogue/music ----------
+const clipInput=$("editClips"), clipList=$("clipList"), editorStatus=$("editorStatus"), exportBtn=$("exportFilm");
+let editorFiles=[], editorOutputUrl=null;
+clipInput.addEventListener("change",()=>{
+  editorFiles=Array.from(clipInput.files||[]).filter(f=>f.type.startsWith("video/"));
+  clipList.textContent=editorFiles.length?editorFiles.map((f,i)=>`${i+1}. ${f.name} (${(f.size/1048576).toFixed(1)} MB)`).join("\n"):"مازال ما اخترتي حتى مقطع فيديو صالح.";
+  exportBtn.disabled=!editorFiles.length;
+  editorStatus.textContent=editorFiles.length?`وجدنا ${editorFiles.length} مقاطع. الترتيب هو نفس ترتيب الاختيار.`:"اختار مقاطع الفيديو باش تبدا عملية المونتاج.";
+});
+function waitEvent(el,ok,fail,timeout=120000){return new Promise((resolve,reject)=>{let t=setTimeout(()=>done(false,new Error("انتهت مهلة تحميل الوسيط.")),timeout);function clean(){clearTimeout(t);el.removeEventListener(ok,onok);el.removeEventListener(fail,onfail)}function done(g,v){clean();g?resolve(v):reject(v)}function onok(){done(true)}function onfail(){done(false,new Error("تعذر قراءة ملف الوسائط."))}el.addEventListener(ok,onok,{once:true});el.addEventListener(fail,onfail,{once:true});});}
+function chooseRecorderType(){const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];return types.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||"";}
+exportBtn.addEventListener("click",async()=>{
+ if(!editorFiles.length)return;
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){editorStatus.textContent="هاد المتصفح ما كيدعمش تسجيل الفيديو من Canvas. جرّب Chrome محدّث.";return;}
+ const type=chooseRecorderType();if(!type){editorStatus.textContent="المتصفح ما كيدعمش صيغة تصدير متاحة.";return;}
+ exportBtn.disabled=true;$('filmDownload').hidden=true;editorStatus.textContent="كنوجد الفيلم... ما تسدّش الصفحة حتى يسالي التصدير.";
+ const canvas=$("editCanvas"),ctx=canvas.getContext("2d");
+ const vertical=$("exportRatio").value==="9:16",height=+$('exportQuality').value;canvas.width=vertical?Math.round(height*9/16):Math.round(height*16/9);canvas.height=height;
+ const canvasStream=canvas.captureStream(25);let audioCtx=null, audioDest=null, audioEls=[];let recorder=null, chunks=[];
+ try{
+   if(window.AudioContext||window.webkitAudioContext){const AC=window.AudioContext||window.webkitAudioContext;audioCtx=new AC();audioDest=audioCtx.createMediaStreamDestination();
+     for(const [id,vol] of [["editVoice",+$('voiceVolume').value],["editMusic",+$('musicVolume').value]]){
+       const file=$(id).files[0];if(!file)continue;const a=new Audio();a.src=URL.createObjectURL(file);a.loop=id==="editMusic";a.preload="auto";a.crossOrigin="anonymous";const source=audioCtx.createMediaElementSource(a);const gain=audioCtx.createGain();gain.gain.value=vol;source.connect(gain);gain.connect(audioDest);audioEls.push(a);
+     }
+     audioDest.stream.getAudioTracks().forEach(t=>canvasStream.addTrack(t));
+   }
+   recorder=new MediaRecorder(canvasStream,{mimeType:type,videoBitsPerSecond:height>=1080?5000000:2500000});
+   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+   const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error("وقع خطأ أثناء التسجيل."));});
+   recorder.start(1000);
+   if(audioCtx)await audioCtx.resume();
+   await Promise.all(audioEls.map(a=>a.play().catch(()=>{})));
+   for(let i=0;i<editorFiles.length;i++){
+     const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=URL.createObjectURL(editorFiles[i]);
+     await waitEvent(v,"loadedmetadata","error");await v.play();
+     editorStatus.textContent=`المونتاج: المشهد ${i+1} من ${editorFiles.length}`;
+     while(!v.ended&&!v.error){
+       ctx.fillStyle="#000";ctx.fillRect(0,0,canvas.width,canvas.height);
+       const scale=Math.min(canvas.width/v.videoWidth,canvas.height/v.videoHeight),w=v.videoWidth*scale,h=v.videoHeight*scale;
+       ctx.drawImage(v,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+       await new Promise(r=>setTimeout(r,40));
+     }
+     v.pause();URL.revokeObjectURL(v.src);
+   }
+   recorder.stop();await stopped;
+   audioEls.forEach(a=>{a.pause();if(a.src.startsWith("blob:"))URL.revokeObjectURL(a.src)});if(audioCtx)await audioCtx.close();
+   const ext=type.includes("mp4")?"mp4":"webm";const blob=new Blob(chunks,{type:type.split(";")[0]});
+   if(editorOutputUrl)URL.revokeObjectURL(editorOutputUrl);editorOutputUrl=URL.createObjectURL(blob);
+   const link=$("filmDownload");link.href=editorOutputUrl;link.download="AZDDINE-AI-FILM."+ext;link.textContent="⬇️ تحميل الفيلم النهائي ("+ext.toUpperCase()+" — "+(blob.size/1048576).toFixed(1)+" MB)";link.hidden=false;
+   editorStatus.textContent=`نجح تركيب ${editorFiles.length} مقاطع. الصيغة: ${ext.toUpperCase()}. حمّل الملف وخليه يكمل التنزيل.`;
+ }catch(e){if(recorder&&recorder.state!=="inactive")try{recorder.stop()}catch(_){};audioEls.forEach(a=>{a.pause();if(a.src.startsWith("blob:"))URL.revokeObjectURL(a.src)});if(audioCtx)try{await audioCtx.close()}catch(_){};editorStatus.textContent="تعذر إكمال المونتاج: "+e.message+". جرّب مقاطع أقل أو جودة 720p.";
+ }finally{exportBtn.disabled=false;}
+});
 
 fetch("/api/health?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
   if(d&&d.image_provider_configured===true){
