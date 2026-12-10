@@ -26,6 +26,12 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <div><label>أبعاد الصور</label><select id="ratio"><option value="16:9">أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select></div></div>
 <button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
+<section class="card" id="lockBox">
+<h2>🔒 الدخول بكود</h2>
+<div class="hint">هاد المشروع خاص. دخل الكود ديال الدخول باش تخدم. الكود كيتسجل غير فالهاتف ديالك.</div>
+<div class="row"><div><label>كود الدخول</label><input id="accessCodeInput" type="password" autocomplete="off" placeholder="APP ACCESS CODE"></div><div><label>&nbsp;</label><button class="btn" id="accessCodeSave">دخول</button></div></div>
+<div id="lockStatus" class="status" style="margin-top:8px">مازال ما دخلتيش الكود.</div>
+</section>
 <section class="card"><h2>🎬 المشاهد والصور والفيديو</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div class="row"><div><label>مدة المقطع المتحرك</label><select id="clipDuration"><option value="3">3 ثواني</option><option value="4">4 ثواني</option><option value="5" selected>5 ثواني (الحد الأقصى الحالي)</option></select></div><div><label>تحريك جماعي</label><button class="btn secondary" id="allVideos" disabled>🎬 حرّك جميع الصور المتوفرة</button></div></div><div id="plan" class="notice" hidden style="margin:10px 0"></div><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
 <section class="card" id="voiceStudio"><h2>🎙️ استوديو أصوات الشخصيات</h2>
 <div class="notice">اختار الصوت التجريبي المجاني من المتصفح، أو ElevenLabs بصوت احترافي. باش يبقى نفس الصوت للشخصية، استعمل نفس Voice ID ديالها في كل مرة. مفتاح ElevenLabs كيتحط غير في Vercel.</div>
@@ -58,7 +64,33 @@ let currentScenes=[], refImage=null, refScene=null;
 const generatedImages=new Map();
 let currentVoiceUrl=null;
 function apiErrorMessage(d){let m=d&&d.detail;if(Array.isArray(m))m=m.map(x=>(x&&(x.msg||x.message))||"").filter(Boolean).join(" / ");if(m&&typeof m==="object")m=m.msg||m.message||"";m=(m==null?"":String(m)).trim();if(!m)return "وقع خطأ في الخادم.";const len=m.match(/at most (\d+) characters/i);if(len)return "النص اللي مشا للخدمة طويل بزاف (الحد "+len[1]+" حرف). قصّر الوصف وعاود.";if(/at least|too short/i.test(m))return "النص قصير بزاف على الخدمة. زيد شوية تفاصيل وعاود.";if(/field required|missing/i.test(m))return "خاص تكمل الخانات الضرورية قبل التوليد.";if(/valid string|string_type/i.test(m))return "الخانة خاصها تكون نص. راجع الوصف وعاود.";return m;}
-async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(apiErrorMessage(d));return d;}
+let accessCode="";
+try{accessCode=localStorage.getItem("azddine_access_code")||"";}catch(_){accessCode="";}
+function codeHeaders(extra){const h={"Content-Type":"application/json",...(extra||{})};if(accessCode)h["X-App-Code"]=accessCode;return h;}
+async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:codeHeaders(options.headers)});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(r.status===401){$("lockBox").hidden=false;$("lockStatus").textContent="الكود ماشي صحيح ولا مازال ما دخلتيه. دخلو باش تكمل.";}if(!r.ok)throw new Error(apiErrorMessage(d));return d;}
+
+function refreshLock(){
+  const box=$("lockBox");
+  if(!box)return;
+  box.hidden=!!accessCode;
+  if(accessCode)$("lockStatus").textContent="داخل بالكود ✅";
+}
+$("accessCodeSave").onclick=async()=>{
+  const v=($("accessCodeInput").value||"").trim();
+  if(!v){$("lockStatus").textContent="كتب الكود الأول.";return;}
+  accessCode=v;
+  try{localStorage.setItem("azddine_access_code",v);}catch(_){}
+  try{
+    const r=await fetch("/api/health?t="+Date.now(),{cache:"no-store",headers:codeHeaders()});
+    const d=await r.json().catch(()=>({}));
+    if(r.status===401){accessCode="";try{localStorage.removeItem("azddine_access_code");}catch(_){}$("lockStatus").textContent="الكود ماشي صحيح. عاود جرب.";return;}
+    if(r.status===503){$("lockStatus").textContent=(d&&d.detail)||"الموقع مقفل مؤقتاً.";accessCode="";return;}
+    $("lockBox").hidden=true;
+    $("lockStatus").textContent="داخل بالكود ✅";
+    $("status").textContent="داخل بالكود. دابا تقدر تحلل السكريبت وتولّد الصور.";
+  }catch(e){$("lockStatus").textContent="تعذر التحقق من الكود: "+e.message;}
+};
+refreshLock();
 
 function setReference(num,b64){
   refImage=b64;refScene=num;
