@@ -32,7 +32,7 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <script>
 const $=id=>document.getElementById(id);
 let currentScenes=[], refImage=null, refScene=null;
-async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(d.detail||"وقع خطأ في الخادم");return d;}
+async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(d.detail||"وقع خطأ في الخادم");return d;}
 
 function setReference(num,b64){
   refImage=b64;refScene=num;
@@ -106,7 +106,7 @@ $("allImages").onclick=async()=>{
   b.disabled=false;
 };
 
-fetch("/api/health?t="+Date.now()).then(r=>r.json()).then(d=>{
+fetch("/api/health?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
   if(d&&d.image_provider_configured===true){
     const p=d.primary_provider==="cloudflare"?"Cloudflare":(d.primary_provider==="pollinations"?"Pollinations":"");
     $("provider").textContent="مزود الصور جاهز ✅"+(p?" ("+p+")":"");
