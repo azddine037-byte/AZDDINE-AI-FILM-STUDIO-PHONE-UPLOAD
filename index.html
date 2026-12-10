@@ -27,12 +27,22 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
 <section class="card"><h2>🎬 المشاهد والصور والفيديو</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div class="row"><div><label>مدة المقطع المتحرك</label><select id="clipDuration"><option value="3">3 ثواني</option><option value="4">4 ثواني</option><option value="5" selected>5 ثواني (الحد الأقصى الحالي)</option></select></div><div><label>تحريك جماعي</label><button class="btn secondary" id="allVideos" disabled>🎬 حرّك جميع الصور المتوفرة</button></div></div><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
+<section class="card" id="voiceStudio"><h2>🎙️ استوديو أصوات الشخصيات</h2>
+<div class="notice">اختار الصوت التجريبي المجاني من المتصفح، أو ElevenLabs بصوت احترافي. باش يبقى نفس الصوت للشخصية، استعمل نفس Voice ID ديالها في كل مرة. مفتاح ElevenLabs كيتحط غير في Vercel.</div>
+<div class="row"><div><label>مزود الصوت</label><select id="ttsProvider"><option value="browser">صوت المتصفح — مجاني وتجريبي</option><option value="elevenlabs">ElevenLabs — يحتاج API Key</option></select></div><div><label>اسم الشخصية</label><input id="speakerName" maxlength="60" placeholder="مثلاً: آدم"></div></div>
+<label>نص الحوار أو التعليق الصوتي</label><textarea id="voiceText" style="min-height:110px" placeholder="كتب هنا الكلام اللي غادي تقولو الشخصية..."></textarea>
+<div id="browserVoiceBox"><label>اختيار صوت المتصفح</label><select id="browserVoice"><option value="">الصوت الافتراضي حسب اللغة</option></select><div class="hint">الأصوات المتاحة كتختلف حسب الهاتف والمتصفح واللغة.</div></div>
+<div id="elevenBox" hidden><label>Voice ID ديال الشخصية في ElevenLabs</label><input id="elevenVoiceId" maxlength="120" placeholder="دخل Voice ID من حسابك"><div class="hint">استعمل نفس Voice ID للشخصية في جميع المشاهد. المفتاح السري ما كيتكتبش هنا.</div></div>
+<div class="row"><div><label>سرعة الكلام</label><select id="speechRate"><option value="0.85">بطيئة</option><option value="1" selected>عادية</option><option value="1.12">سريعة قليلاً</option></select></div><div><label>نبرة الصوت</label><select id="speechPitch"><option value="0.85">منخفضة</option><option value="1" selected>عادية</option><option value="1.15">مرتفعة قليلاً</option></select></div></div>
+<button class="btn" id="makeVoice">🔊 إنشاء وتشغيل الصوت</button><div id="voiceStatus" class="status" style="margin-top:10px">اختار المزود وكتب الحوار للبدء.</div><audio id="voicePlayer" controls style="display:none;width:100%;margin-top:10px"></audio><a id="voiceDownload" hidden style="display:inline-block;color:#f4bd58;margin-top:9px" download="azddine-dialogue.mp3">تحميل الصوت MP3</a>
+</section>
 <section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. التحريك (فيديو 3-4 تواني) عبر Wan 2.2 على Hugging Face: مجاني بحد صغير فالنهار (2-4 كليبات)، كتتجدد غداً. الصوت والتركيب مراحل لاحقة.</div></section>
 <div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
 <script>
 const $=id=>document.getElementById(id);
 let currentScenes=[], refImage=null, refScene=null;
 const generatedImages=new Map();
+let currentVoiceUrl=null;
 async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(d.detail||"وقع خطأ في الخادم");return d;}
 
 function setReference(num,b64){
@@ -152,6 +162,46 @@ $("allVideos").onclick=async()=>{
   }
   $("status").textContent=`سالات العملية: ${done} مشاهد نجحات و${failed} ما تكملوش.`;
   b.disabled=generatedImages.size===0;
+};
+
+
+// ---------- Voice studio: browser fallback + optional ElevenLabs ----------
+const ttsProvider=$("ttsProvider"), browserVoiceBox=$("browserVoiceBox"), elevenBox=$("elevenBox");
+function refreshBrowserVoices(){
+  const sel=$("browserVoice"), old=sel.value;
+  if(!window.speechSynthesis){sel.innerHTML='<option value="">غير مدعوم في هذا المتصفح</option>';return;}
+  const lang=$("language").value||"ar";
+  const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()));
+  sel.innerHTML='<option value="">الصوت الافتراضي حسب اللغة</option>';
+  voices.forEach((v)=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' — '+v.lang;sel.append(o);});
+  if([...sel.options].some(o=>o.value===old))sel.value=old;
+}
+if(window.speechSynthesis){refreshBrowserVoices();window.speechSynthesis.onvoiceschanged=refreshBrowserVoices;}
+$("language").addEventListener("change",refreshBrowserVoices);
+ttsProvider.addEventListener("change",()=>{browserVoiceBox.hidden=ttsProvider.value!=="browser";elevenBox.hidden=ttsProvider.value!=="elevenlabs";$("voicePlayer").style.display="none";$("voiceDownload").hidden=true;});
+$("makeVoice").onclick=async()=>{
+  const text=$("voiceText").value.trim(), status=$("voiceStatus"), btn=$("makeVoice");
+  if(!text){status.textContent="كتب الحوار أو التعليق الصوتي أولاً.";return;}
+  btn.disabled=true;status.textContent="جاري تجهيز الصوت...";
+  try{
+    if(ttsProvider.value==="browser"){
+      if(!window.speechSynthesis)throw new Error("هاد المتصفح ما كيدعمش تحويل النص إلى كلام. جرّب Chrome.");
+      window.speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(text);u.lang=$("language").value||"ar";u.rate=+$('speechRate').value;u.pitch=+$('speechPitch').value;
+      const chosen=$("browserVoice").value;const v=window.speechSynthesis.getVoices().find(x=>x.name===chosen);if(v)u.voice=v;
+      u.onstart=()=>status.textContent="الصوت التجريبي كيتشغل دابا. هاد الوضع ما كينشئش ملف MP3.";
+      u.onend=()=>{status.textContent="سال التشغيل. للصوت القابل للتحميل استعمل ElevenLabs مع API Key.";btn.disabled=false;};
+      u.onerror=()=>{status.textContent="وقع مشكل في تشغيل الصوت. جرب صوتاً آخر أو Chrome.";btn.disabled=false;};
+      window.speechSynthesis.speak(u);return;
+    }
+    const voiceId=$("elevenVoiceId").value.trim();if(!voiceId)throw new Error("دخل Voice ID ديال الشخصية من ElevenLabs.");
+    const d=await api("/api/tts/elevenlabs",{method:"POST",body:JSON.stringify({text,voice_id:voiceId,language:$('language').value,rate:+$('speechRate').value})});
+    const raw=atob(d.audio_base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+    const blob=new Blob([bytes],{type:"audio/mpeg"});if(currentVoiceUrl)URL.revokeObjectURL(currentVoiceUrl);currentVoiceUrl=URL.createObjectURL(blob);
+    const player=$("voicePlayer");player.src=currentVoiceUrl;player.style.display="block";player.load();
+    const dl=$("voiceDownload");dl.href=currentVoiceUrl;dl.hidden=false;dl.download=`${($("speakerName").value||"character").replace(/[^a-z0-9_-]/gi,"_")}-dialogue.mp3`;
+    status.textContent="الصوت الاحترافي واجد. تقدر تسمعو أو تحمل ملف MP3.";await player.play().catch(()=>{});
+  }catch(e){status.textContent="تعذر إنشاء الصوت: "+e.message;}finally{btn.disabled=false;}
 };
 
 fetch("/api/health?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
