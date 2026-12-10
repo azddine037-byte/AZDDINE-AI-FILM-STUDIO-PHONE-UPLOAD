@@ -15,7 +15,16 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.0.1")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.0.2")
+
+NO_STORE = "no-store, max-age=0, must-revalidate"
+
+@app.middleware("http")
+async def no_store(request, call_next):
+    resp = await call_next(request)
+    resp.headers["Cache-Control"] = NO_STORE
+    resp.headers["Pragma"] = "no-cache"
+    return resp
 JOBS = {}
 LOCK = Lock()
 
@@ -48,7 +57,7 @@ def home():
 def health():
     cf = bool(os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("CLOUDFLARE_ACCOUNT_ID"))
     poll = bool(os.getenv("POLLINATIONS_API_KEY"))
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.0.1",
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.0.2",
             "image_provider_configured": bool(cf or poll),
             "primary_provider": "cloudflare" if cf else ("pollinations" if poll else None),
             "cloudflare_configured": cf, "pollinations_configured": poll}
@@ -96,24 +105,33 @@ def to_english(text):
             continue
     return text
 
-HEADER_KEYS = {
-    "العنوان", "النوع", "المدة", "اللغة", "التاريخ", "السجل", "عدد المشاهد", "الميزانية",
-    "الجمهور", "الأسلوب", "النبرة", "الملخص", "اللوجلاين", "العنوان المؤقت", "الحالة",
+# Any short label before a separator that contains one of these words is treated as script
+# metadata (header block) and dropped: "العنوان:", "عنوان الفيلم:", "Title:", "Genre:" ...
+HEADER_WORDS = (
+    "عنوان", "نوع", "مدة", "لغة", "تاريخ", "سجل", "ميزانية", "جمهور", "أسلوب",
+    "نبرة", "ملخص", "لوجلاين", "مشاهد", "حالة", "إنتاج", "كاتب", "مخرج",
     "title", "genre", "duration", "language", "date", "logline", "format", "style",
-    "tone", "audience", "budget", "scenes", "status",
-}
+    "tone", "audience", "budget", "scenes", "status", "writer", "director", "runtime",
+)
 HEADER_SPLIT = re.compile(r"[:：\-–—]")
 
+def is_header_line(line):
+    if len(line) > 200:
+        return False
+    m = HEADER_SPLIT.search(line)
+    if not m:
+        return False
+    key = line[:m.start()].strip().lower()
+    if not key or len(key) > 40:
+        return False
+    return any(word in key for word in HEADER_WORDS)
+
 def strip_header(script):
-    """Drop the metadata header block (العنوان / النوع / المدة / اللغة ...) so it does not
-    become part of scene 1. Only short lines that start with a known key are removed."""
+    """Drop the metadata header block so it does not become part of scene 1."""
     kept = []
     for raw in (script or "").splitlines():
         line = raw.strip()
-        if not line:
-            continue
-        key = HEADER_SPLIT.split(line, 1)[0].strip().lower()
-        if key in HEADER_KEYS and len(line) <= 200:
+        if not line or is_header_line(line):
             continue
         kept.append(line)
     return "\n".join(kept)
