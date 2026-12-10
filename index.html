@@ -43,7 +43,8 @@ const $=id=>document.getElementById(id);
 let currentScenes=[], refImage=null, refScene=null;
 const generatedImages=new Map();
 let currentVoiceUrl=null;
-async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(d.detail||"وقع خطأ في الخادم");return d;}
+function apiErrorMessage(d){let m=d&&d.detail;if(Array.isArray(m))m=m.map(x=>(x&&(x.msg||x.message))||"").filter(Boolean).join(" / ");if(m&&typeof m==="object")m=m.msg||m.message||"";m=(m==null?"":String(m)).trim();if(!m)return "وقع خطأ في الخادم.";const len=m.match(/at most (\d+) characters/i);if(len)return "النص اللي مشا للخدمة طويل بزاف (الحد "+len[1]+" حرف). قصّر الوصف وعاود.";if(/at least|too short/i.test(m))return "النص قصير بزاف على الخدمة. زيد شوية تفاصيل وعاود.";if(/field required|missing/i.test(m))return "خاص تكمل الخانات الضرورية قبل التوليد.";if(/valid string|string_type/i.test(m))return "الخانة خاصها تكون نص. راجع الوصف وعاود.";return m;}
+async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(!r.ok)throw new Error(apiErrorMessage(d));return d;}
 
 function setReference(num,b64){
   refImage=b64;refScene=num;
