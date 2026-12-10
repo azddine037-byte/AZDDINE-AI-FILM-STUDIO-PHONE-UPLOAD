@@ -40,8 +40,8 @@ class FilmRequest(BaseModel):
     visual_style: str = "cinematic realistic"
 
 class ImageRequest(BaseModel):
-    prompt: str = Field(min_length=5, max_length=1800)
-    characters: str = Field(default="", max_length=700)
+    prompt: str = Field(min_length=5, max_length=20000)
+    characters: str = Field(default="", max_length=8000)
     style: str = Field(default="cinematic realistic", max_length=80)
     aspect_ratio: str = "16:9"
     scene_number: int = Field(default=1, ge=1, le=100)
@@ -90,6 +90,17 @@ def _mymemory(text):
     with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=12) as resp:
         data = json.loads(resp.read().decode("utf-8", "ignore"))
     return (data.get("responseData") or {}).get("translatedText", "")
+
+DIALOGUE_LABEL = re.compile(r"\*{1,2}\s*([^*\n]{1,40}?)\s*:?\s*\*{1,2}\s*:?")
+
+def strip_dialogue_markers(text):
+    """Remove speaker labels written as *name:* or **name:** and stray asterisks."""
+    kept = []
+    for raw in (text or "").splitlines():
+        line = DIALOGUE_LABEL.sub("", raw).replace("*", " ").strip()
+        if line:
+            kept.append(line)
+    return " ".join(kept).strip()
 
 def to_english(text):
     """Translate an Arabic scene description to English for the image model."""
@@ -151,7 +162,7 @@ def split_scenes(script, minutes, style):
     seconds = max(5, round(minutes * 60 / count))
     return [{"number":i+1,"seconds":seconds,"summary":" ".join(g),
              "visual_note":f"{style}, cinematic composition",
-             "visual_prompt":f"{style}, cinematic composition, scene {i+1}: "+" ".join(g)[:700]}
+             "visual_prompt":f"{style}, cinematic composition, scene {i+1}: "+strip_dialogue_markers(" ".join(g))[:700]}
             for i,g in enumerate(groups)]
 
 @app.post("/api/jobs")
@@ -273,7 +284,9 @@ def generate_image(data: ImageRequest):
         raise HTTPException(status_code=503,
                             detail="خاص إعداد مفتاح مزود الصور في Vercel (Production) قبل توليد الصور.")
     width, height = (576, 1024) if data.aspect_ratio == "9:16" else (1024, 576)
-    scene_en = to_english("%s %s" % (data.characters.strip(), data.prompt))
+    chars_clean = strip_dialogue_markers(data.characters)[:700]
+    scene_clean = strip_dialogue_markers(data.prompt)[:900]
+    scene_en = to_english(("%s %s" % (chars_clean, scene_clean)).strip())[:1400]
     prompt = ("%s, single cinematic film still, one frame, scene %d. Consistent character appearance. %s. "
               "Detailed environment, coherent lighting, no captions, no watermark, no grid, no collage."
               % (data.style, data.scene_number, scene_en))
@@ -366,7 +379,7 @@ def hf_token():
 
 class VideoStartRequest(BaseModel):
     image_base64: str = Field(min_length=100, max_length=9_000_000)
-    prompt: str = Field(default="", max_length=700)
+    prompt: str = Field(default="", max_length=4000)
     scene_number: int = Field(default=1, ge=1, le=100)
     duration_seconds: float = Field(default=3.5, ge=1.0, le=5.0)
 
