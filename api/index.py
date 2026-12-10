@@ -1,11 +1,11 @@
-import base64, json, os, random, re, uuid
+import base64, hmac, json, os, random, re, uuid
 from pathlib import Path
 from threading import Lock
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 # api/index.py sits inside the api folder; index.html is one level above it.
@@ -15,13 +15,39 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.2.0")
+APP_VERSION = "2.2.0"
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
 
+def _access_code():
+    return (os.getenv("APP_ACCESS_CODE") or "").strip()
+
+def _code_ok(request):
+    """Fail closed: no configured code means nobody gets in."""
+    required = _access_code()
+    if not required:
+        return False
+    supplied = (request.headers.get("x-app-code") or "").strip()
+    return bool(supplied) and hmac.compare_digest(supplied, required)
+
 @app.middleware("http")
 async def no_store(request, call_next):
-    resp = await call_next(request)
+    path = request.url.path or ""
+    if path.startswith("/api/"):
+        if not _access_code():
+            resp = JSONResponse(status_code=503,
+                                content={"detail": "الموقع مقفل: كود الدخول مازال ما تفعّلش فإعدادات Vercel."})
+        elif not _code_ok(request):
+            if path == "/api/health":
+                resp = JSONResponse(status_code=200, content={"ok": True, "version": APP_VERSION})
+            else:
+                resp = JSONResponse(status_code=401,
+                                    content={"detail": "الكود ديال الدخول ماشي صحيح. راجع الكود وعاود."})
+        else:
+            resp = await call_next(request)
+    else:
+        resp = await call_next(request)
     resp.headers["Cache-Control"] = NO_STORE
     resp.headers["Pragma"] = "no-cache"
     return resp
@@ -58,7 +84,7 @@ def home():
 def health():
     cf = bool(os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("CLOUDFLARE_ACCOUNT_ID"))
     poll = bool(os.getenv("POLLINATIONS_API_KEY"))
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.2.0",
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": APP_VERSION,
             "image_provider_configured": bool(cf or poll),
             "primary_provider": "cloudflare" if cf else ("pollinations" if poll else None),
             "cloudflare_configured": cf, "pollinations_configured": poll,
