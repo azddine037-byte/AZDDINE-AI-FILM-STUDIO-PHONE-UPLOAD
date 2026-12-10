@@ -9,17 +9,19 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 # api/index.py sits inside the api folder; index.html is one level above it.
-# Look in the app's own folder and its parents too, so the page is found
-# whether Vercel bundles index.html at the project root or beside the function.
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent
 HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-app = FastAPI(title="AZDDINE AI FILM STUDIO", version="1.3.0")
+app = FastAPI(title="AZDDINE AI FILM STUDIO", version="2.0.0")
 JOBS = {}
 LOCK = Lock()
+
+CF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
+POLL_REF_MODEL = "black-forest-labs/flux.2-klein-4b"
+POLL_TEXT_MODEL = "tongyi-mai/z-image-turbo"
 
 class FilmRequest(BaseModel):
     title: str = Field(default="فيلم جديد", max_length=100)
@@ -34,6 +36,7 @@ class ImageRequest(BaseModel):
     style: str = Field(default="cinematic realistic", max_length=80)
     aspect_ratio: str = "16:9"
     scene_number: int = Field(default=1, ge=1, le=100)
+    reference_image: str = Field(default="", max_length=4_000_000)
 
 @app.get("/")
 def home():
@@ -43,8 +46,12 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "1.3.0",
-            "image_provider_configured": bool(os.getenv("POLLINATIONS_API_KEY"))}
+    cf = bool(os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("CLOUDFLARE_ACCOUNT_ID"))
+    poll = bool(os.getenv("POLLINATIONS_API_KEY"))
+    return {"ok": True, "service": "AZDDINE AI FILM STUDIO", "version": "2.0.0",
+            "image_provider_configured": bool(cf or poll),
+            "primary_provider": "cloudflare" if cf else ("pollinations" if poll else None),
+            "cloudflare_configured": cf, "pollinations_configured": poll}
 
 ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
 LATIN_RE = re.compile(r"[A-Za-z]")
@@ -75,8 +82,7 @@ def _mymemory(text):
     return (data.get("responseData") or {}).get("translatedText", "")
 
 def to_english(text):
-    """Translate an Arabic scene description to English for the image model.
-    Falls back to the original text when translation is unavailable or looks wrong."""
+    """Translate an Arabic scene description to English for the image model."""
     text = (text or "").strip()
     if not text or not ARABIC_RE.search(text):
         return text
@@ -105,7 +111,7 @@ def split_scenes(script, minutes, style):
 def create_job(data: FilmRequest):
     jid = uuid.uuid4().hex[:12]
     job = {"id":jid,"title":data.title,"status":"scenes_ready",
-           "message":"تم تقسيم السكريبت. تقدر تولّد صورة لكل مشهد إذا تم إعداد مفتاح مزود الصور.",
+           "message":"تم تقسيم السكريبت. ولّد صورة المشهد الأول، وهي غادي تولي مرجع الشخصيات فباقي المشاهد.",
            "duration_minutes":data.duration_minutes,"language":data.language,
            "visual_style":data.visual_style,
            "scenes":split_scenes(data.script,data.duration_minutes,data.visual_style),"video_url":None}
@@ -119,34 +125,138 @@ def get_job(job_id: str):
         if job is None: raise HTTPException(status_code=404, detail="المشروع غير موجود مؤقتاً.")
         return job
 
-@app.post("/api/images")
-def generate_image(data: ImageRequest):
+# ---------- image providers ----------
+
+def _multipart(fields, files=()):
+    boundary = "----azddine" + uuid.uuid4().hex
+    body = bytearray()
+    for k, v in fields.items():
+        body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n" % (boundary, k, v)).encode("utf-8")
+    for name, filename, ctype, data in files:
+        body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n"
+                 % (boundary, name, filename, ctype)).encode("utf-8")
+        body += data + b"\r\n"
+    body += ("--%s--\r\n" % boundary).encode("utf-8")
+    return bytes(body), "multipart/form-data; boundary=" + boundary
+
+def _decode_ref(ref):
+    ref = (ref or "").strip()
+    if not ref: return None
+    if "," in ref and ref.startswith("data:"):
+        ref = ref.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(ref + "=" * (-len(ref) % 4))
+        return raw if len(raw) > 1000 else None
+    except Exception:
+        return None
+
+def _cf_error_message(raw, code):
+    try:
+        err = (json.loads(raw.decode("utf-8", "ignore")).get("errors") or [{}])[0]
+    except Exception:
+        err = {}
+    msg = str(err.get("message") or "")
+    ec = err.get("code")
+    if ec == 3030 or "flagged" in msg.lower():
+        return "مزود الصور رفض الوصف (output flagged). بدّل وصف المشهد أو جرّب مرجع صورة واضح."
+    if code == 429 or "limit" in msg.lower() or "quota" in msg.lower():
+        return "وصلتي للحد اليومي المجاني ديال مزود الصور. جرّب غدا ولا عمّر الرصيد."
+    return ""
+
+def cloudflare_image(prompt, width, height, seed, ref_bytes):
+    token = os.getenv("CLOUDFLARE_API_TOKEN")
+    acct = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    if not token or not acct:
+        raise RuntimeError("cloudflare_not_configured")
+    fields = {"prompt": prompt, "width": str(width), "height": str(height), "seed": str(seed)}
+    files = [("input_image_0", "reference.jpg", "image/jpeg", ref_bytes)] if ref_bytes else []
+    body, ctype = _multipart(fields, files)
+    req = Request("https://api.cloudflare.com/client/v4/accounts/%s/ai/run/%s" % (acct, CF_MODEL),
+                  data=body, headers={"Authorization": "Bearer " + token, "Content-Type": ctype})
+    try:
+        with urlopen(req, timeout=90) as resp:
+            raw = resp.read(8_000_000)
+            ct = (resp.headers.get("Content-Type") or "").split(";")[0]
+    except HTTPError as e:
+        raw = e.read(2000)
+        msg = _cf_error_message(raw, e.code)
+        raise HTTPException(status_code=502, detail=msg or ("مزود الصور (Cloudflare) رفض الطلب (%s)." % e.code))
+    except (URLError, TimeoutError):
+        raise HTTPException(status_code=504, detail="انتهت مهلة الاتصال بمزود الصور. عاود المحاولة.")
+    if ct.startswith("image/") and len(raw) > 1000:
+        return raw, ct
+    try:
+        data = json.loads(raw.decode("utf-8", "ignore"))
+    except Exception:
+        raise HTTPException(status_code=502, detail="مزود الصور رجّع جواباً غير صالح.")
+    img = ((data.get("result") or {}).get("image") or "") if isinstance(data, dict) else ""
+    if img:
+        return base64.b64decode(img), "image/jpeg"
+    raise HTTPException(status_code=502, detail=_cf_error_message(raw, 0) or "مزود الصور (Cloudflare) رجع جواب فارغ.")
+
+def pollinations_image(prompt, width, height, seed, ref_bytes):
     key = os.getenv("POLLINATIONS_API_KEY")
     if not key:
-        raise HTTPException(status_code=503, detail="خاص إعداد POLLINATIONS_API_KEY في Vercel (Production) قبل توليد الصور. إلا كنت كتشوف هاد الرسالة ف رابط Preview، حل رابط الإنتاج.")
-    width,height = (576,1024) if data.aspect_ratio == "9:16" else (1024,576)
-    scene_en = to_english(f"{data.characters.strip()} {data.prompt}".strip())
-    prompt = (f"{data.style}, single cinematic film still, one frame, scene {data.scene_number}. "
-              f"Consistent character appearance. {scene_en}. "
-              f"Detailed environment, coherent lighting, no captions, no watermark, no grid, no collage.")
-    params = urlencode({"model":"tongyi-mai/z-image-turbo","width":width,"height":height,
-                        "safe":"true","seed":12000+data.scene_number})
-    url = "https://gen.pollinations.ai/image/" + quote(prompt,safe="") + "?" + params
-    req = Request(url,headers={"Authorization":"Bearer "+key,"Accept":"image/jpeg,image/png,image/webp"})
-    try:
-        with urlopen(req,timeout=55) as resp:
-            ctype = resp.headers.get("Content-Type","image/jpeg").split(";")[0]
-            raw = resp.read(5_000_000)
-            if not ctype.startswith("image/") or not raw:
-                raise HTTPException(status_code=502,detail="مزود الصور رجّع جواباً غير صالح.")
-            return {"ok":True,"content_type":ctype,"image_base64":base64.b64encode(raw).decode("ascii"),
-                    "scene_number":data.scene_number}
-    except HTTPError as e:
-        detail=e.read(1000).decode("utf-8","ignore")
-        if e.code == 402:
-            raise HTTPException(status_code=402, detail="الرصيد سالا فمزود الصور (Pollinations). عمّر الرصيد من عندهم ومن بعد عاود المحاولة.")
-        if e.code in (401, 403):
-            raise HTTPException(status_code=502, detail="المفتاح ديال مزود الصور ما بقاش صالح. راجع POLLINATIONS_API_KEY في إعدادات Vercel.")
-        raise HTTPException(status_code=502,detail=f"مزود الصور رفض الطلب ({e.code}). راجع المفتاح أو الرصيد. {detail[:300]}")
-    except (URLError,TimeoutError):
-        raise HTTPException(status_code=504,detail="انتهت مهلة الاتصال بمزود الصور. حاول مرة أخرى.")
+        raise RuntimeError("pollinations_not_configured")
+    if ref_bytes:
+        body, ctype = _multipart({"prompt": prompt, "model": POLL_REF_MODEL, "size": "%dx%d" % (width, height)},
+                                 [("image", "reference.jpg", "image/jpeg", ref_bytes)])
+        req = Request("https://gen.pollinations.ai/v1/images/edits", data=body,
+                      headers={"Authorization": "Bearer " + key, "Content-Type": ctype})
+        with urlopen(req, timeout=90) as resp:
+            data = json.loads(resp.read(8_000_000).decode("utf-8", "ignore"))
+        b64 = ((data.get("data") or [{}])[0]).get("b64_json") or ""
+        if not b64: raise HTTPException(status_code=502, detail="مزود الصور رجّع صورة فارغة.")
+        return base64.b64decode(b64), "image/jpeg"
+    params = urlencode({"model": POLL_TEXT_MODEL, "width": width, "height": height, "safe": "true", "seed": seed})
+    url = "https://gen.pollinations.ai/image/" + quote(prompt, safe="") + "?" + params
+    req = Request(url, headers={"Authorization": "Bearer " + key, "Accept": "image/jpeg,image/png,image/webp"})
+    with urlopen(req, timeout=60) as resp:
+        ct = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0]
+        raw = resp.read(8_000_000)
+    if not ct.startswith("image/") or not raw:
+        raise HTTPException(status_code=502, detail="مزود الصور رجّع جواباً غير صالح.")
+    return raw, ct
+
+@app.post("/api/images")
+def generate_image(data: ImageRequest):
+    cf = bool(os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("CLOUDFLARE_ACCOUNT_ID"))
+    poll = bool(os.getenv("POLLINATIONS_API_KEY"))
+    if not cf and not poll:
+        raise HTTPException(status_code=503,
+                            detail="خاص إعداد مفتاح مزود الصور في Vercel (Production) قبل توليد الصور.")
+    width, height = (576, 1024) if data.aspect_ratio == "9:16" else (1024, 576)
+    scene_en = to_english("%s %s" % (data.characters.strip(), data.prompt))
+    prompt = ("%s, single cinematic film still, one frame, scene %d. Consistent character appearance. %s. "
+              "Detailed environment, coherent lighting, no captions, no watermark, no grid, no collage."
+              % (data.style, data.scene_number, scene_en))
+    seed = 12000 + data.scene_number
+    ref = _decode_ref(data.reference_image)
+    errors = []
+    if cf:
+        try:
+            raw, ctype = cloudflare_image(prompt, width, height, seed, ref)
+            return {"ok": True, "content_type": ctype, "image_base64": base64.b64encode(raw).decode("ascii"),
+                    "scene_number": data.scene_number, "provider": "cloudflare", "used_reference": bool(ref)}
+        except HTTPException as e:
+            errors.append(str(e.detail))
+        except Exception as e:
+            errors.append(str(e))
+    if poll:
+        try:
+            raw, ctype = pollinations_image(prompt, width, height, seed, ref)
+            return {"ok": True, "content_type": ctype, "image_base64": base64.b64encode(raw).decode("ascii"),
+                    "scene_number": data.scene_number, "provider": "pollinations", "used_reference": bool(ref)}
+        except HTTPError as e:
+            detail = e.read(1000).decode("utf-8", "ignore")
+            if e.code == 402:
+                errors.append("الرصيد سالا فمزود الصور (Pollinations).")
+            elif e.code in (401, 403):
+                errors.append("المفتاح ديال Pollinations ما بقاش صالح.")
+            else:
+                errors.append("مزود الصور رفض الطلب (%s)." % e.code)
+        except HTTPException as e:
+            errors.append(str(e.detail))
+        except (URLError, TimeoutError):
+            errors.append("انتهت مهلة الاتصال بمزود الصور.")
+    raise HTTPException(status_code=502, detail="تعذر توليد الصورة. " + " / ".join(dict.fromkeys(errors)))
