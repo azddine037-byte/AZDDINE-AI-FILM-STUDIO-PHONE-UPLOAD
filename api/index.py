@@ -308,9 +308,9 @@ def generate_image(data: ImageRequest):
             errors.append("انتهت مهلة الاتصال بمزود الصور.")
     raise HTTPException(status_code=502, detail="تعذر توليد الصورة. " + " / ".join(dict.fromkeys(errors)))
 
-# ---------- video provider: Wan 2.2 on Hugging Face (free zeroGPU quota) ----------
+# ---------- video provider: Wan 2.2 image-to-video on Hugging Face (free zeroGPU quota) ----------
 
-HF_SPACE = os.getenv("HF_VIDEO_SPACE", "prithivmlmods-wan2-2-fast")
+HF_SPACE = os.getenv("HF_VIDEO_SPACE", "Saravutw/WAN2.2_I2V_LIGHTNING_4-8step_custom")
 HF_SPACE_URL = "https://%s.hf.space" % HF_SPACE.replace("/", "-").replace(".", "-").replace("_", "-").lower()
 HF_NEG = "blurry, low quality, chaotic, deformed, watermark, bad anatomy, shaky camera view point"
 DEFAULT_MOTION = "natural cinematic motion, characters move, camera slowly pushes in, realistic film"
@@ -325,21 +325,29 @@ class VideoStartRequest(BaseModel):
     duration_seconds: float = Field(default=3.5, ge=1.0, le=5.0)
 
 def _hf_error_message(text):
-    low = (text or "").lower()
-    if "zeroGPU" in (text or "") or "quota" in low or "runs limit" in low:
+    raw = str(text or "")
+    low = raw.lower()
+    if "zerogpu" in low or "quota" in low or "runs limit" in low:
         return "الحصة المجانية ديال التحريك سالات لليوم (Hugging Face). كتتجدد غداً على 00:00 UTC."
-    if "authenticate" in low or "401" in low or "token" in low:
+    if "authenticate" in low or "invalid token" in low or "401" in low or "403" in low:
         return "توكن Hugging Face ماشي صالح ولا ماشي مضبوط فإعدادات Vercel."
-    if "queue" in low or "busy" in low:
+    if "queue" in low or "busy" in low or "too many" in low:
         return "السيرفر المجاني مشغول دابا. عاود المحاولة من بعد شوية."
     return "تعذر تحريك الصورة. عاود المحاولة، وإلا كانت الحصة سالات كتتجدد غداً."
 
-def _hf_headers():
-    h = {"Content-Type": "application/json"}
+def _hf_auth_header():
     tok = hf_token()
-    if tok:
-        h["Authorization"] = "Bearer " + tok
-    return h
+    return {"Authorization": "Bearer " + tok} if tok else {}
+
+def hf_upload_image(raw):
+    body, ctype = _multipart({}, [("files", "scene.jpg", "image/jpeg", raw)])
+    req = Request(HF_SPACE_URL + "/gradio_api/upload", data=body,
+                  headers={"Content-Type": ctype, **_hf_auth_header()})
+    with urlopen(req, timeout=45) as resp:
+        files = json.loads(resp.read(200_000).decode("utf-8", "ignore"))
+    if not isinstance(files, list) or not files:
+        raise RuntimeError("upload_failed")
+    return files[0]
 
 @app.post("/api/video/start")
 def start_video(data: VideoStartRequest):
@@ -349,16 +357,24 @@ def start_video(data: VideoStartRequest):
     raw = _decode_ref(data.image_base64)
     if not raw:
         raise HTTPException(status_code=400, detail="الصورة اللي بغيت تحرك ماشي صالحة.")
+    try:
+        uploaded = hf_upload_image(raw)
+    except HTTPError as e:
+        raise HTTPException(status_code=502, detail=_hf_error_message(e.read(400).decode("utf-8", "ignore")))
+    except Exception:
+        raise HTTPException(status_code=504, detail="تعذر رفع الصورة لسيرفر التحريك. عاود المحاولة.")
     motion = (data.prompt or "").strip() or DEFAULT_MOTION
-    payload = {"data": [base64.b64encode(raw).decode("ascii"), motion, 4, HF_NEG,
-                        float(data.duration_seconds), 1, 1, 4200 + data.scene_number, True]}
+    payload = {"data": [{"path": uploaded, "meta": {"_type": "gradio.FileData"}}, None, motion, 4, HF_NEG,
+                        float(data.duration_seconds), 1, 1, 4200 + data.scene_number, True,
+                        5, "UniPCMultistep", 3, 16, False, True]}
     req = Request(HF_SPACE_URL + "/gradio_api/call/generate_video",
-                  data=json.dumps(payload).encode("utf-8"), headers=_hf_headers())
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={"Content-Type": "application/json", **_hf_auth_header()})
     try:
         with urlopen(req, timeout=45) as resp:
             body = json.loads(resp.read(200_000).decode("utf-8", "ignore"))
     except HTTPError as e:
-        raise HTTPException(status_code=502, detail=_hf_error_message(e.read(500).decode("utf-8", "ignore")))
+        raise HTTPException(status_code=502, detail=_hf_error_message(e.read(400).decode("utf-8", "ignore")))
     except (URLError, TimeoutError):
         raise HTTPException(status_code=504, detail="انتهت مهلة الاتصال بسيرفر التحريك. عاود المحاولة.")
     eid = (body or {}).get("event_id")
@@ -368,17 +384,18 @@ def start_video(data: VideoStartRequest):
             "state": "running", "message": "التحريك بدا. هاد العملية كتاخد من دقيقة حتى 3 دقايق."}
 
 def _video_url_from(item):
-    if isinstance(item, list) and item:
-        item = item[0]
+    if isinstance(item, list):
+        item = item[0] if item else None
     if isinstance(item, dict):
         if item.get("url"):
             return item["url"]
+        if item.get("path"):
+            return HF_SPACE_URL + "/gradio_api/file=" + str(item["path"])
         for key in ("video", "file", "data"):
             v = item.get(key)
-            if isinstance(v, dict) and v.get("url"):
-                return v["url"]
-            if isinstance(v, list) and v and isinstance(v[0], dict) and v[0].get("url"):
-                return v[0]["url"]
+            found = _video_url_from(v) if isinstance(v, (dict, list)) else ""
+            if found:
+                return found
     return ""
 
 @app.get("/api/video/status")
@@ -388,9 +405,8 @@ def video_status(event_id: str, wait_seconds: int = 20):
     wait_seconds = max(5, min(25, wait_seconds))
     url = "%s/gradio_api/call/generate_video/%s" % (HF_SPACE_URL, event_id)
     state, result, note = "running", None, ""
-    req = Request(url, headers={"Authorization": "Bearer " + hf_token()} if hf_token() else {})
     try:
-        with urlopen(req, timeout=wait_seconds + 5) as resp:
+        with urlopen(Request(url, headers=_hf_auth_header()), timeout=wait_seconds + 5) as resp:
             for raw_line in resp:
                 line = raw_line.decode("utf-8", "ignore").strip()
                 if not line:
@@ -402,17 +418,15 @@ def video_status(event_id: str, wait_seconds: int = 20):
                     continue
                 data = line.split(":", 1)[1].strip()
                 if data in ("", "null"):
-                    if note == "error":
-                        state = "error"
                     continue
                 try:
                     parsed = json.loads(data)
                 except Exception:
                     continue
                 if isinstance(parsed, dict) and parsed.get("error"):
-                    return {"ok": False, "state": "error", "message": _hf_error_message(str(parsed.get("error")))}
-                result = parsed
-                if note in ("complete", "generating") and parsed:
+                    return {"ok": False, "state": "error", "message": _hf_error_message(parsed.get("error"))}
+                if note == "complete" and parsed:
+                    result = parsed
                     state = "done"
     except HTTPError as e:
         return {"ok": False, "state": "error", "message": _hf_error_message(e.read(400).decode("utf-8", "ignore"))}
@@ -421,7 +435,6 @@ def video_status(event_id: str, wait_seconds: int = 20):
     if state == "done":
         link = _video_url_from(result)
         if link:
-            return {"ok": True, "state": "done", "video_url": link,
-                    "message": "التحريك سالا. الفيديو واجد."}
-        state = "running"
+            return {"ok": True, "state": "done", "video_url": link, "message": "التحريك سالا. الفيديو واجد."}
+        return {"ok": True, "state": "running", "message": "مازال كيتحرك... عاود شوف من بعد شوية."}
     return {"ok": True, "state": state, "message": "مازال كيتحرك... عاود شوف من بعد شوية."}
