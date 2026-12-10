@@ -33,5 +33,12 @@ Add secrets in Vercel → Project → Settings → Environment Variables, then r
 - This project creates individual short clips. Voice, music, captions, persistent cloud storage, and automatic final MP4 assembly are not implemented yet.
 - The app currently runs animation sequentially; keep the page open while the batch is running. If the page is closed, the browser-side batch process stops.
 
+
+## Character voice studio (v2.2.0)
+- Browser voice: free, works with no key. Uses the device's built-in speech synthesis; the Arabic voice depends on the phone or browser. Nothing is uploaded.
+- ElevenLabs (optional): set `ELEVENLABS_API_KEY` in Vercel to enable. Without it the endpoint returns a clear Arabic 503 message instead of crashing.
+- The key is read only from the server environment. Never put it in `index.html` or commit it to GitHub.
+- Generated audio plays in the page and can be downloaded as an MP3.
+
 ## Deploy
 Upload the repository files to GitHub and let Vercel redeploy. Confirm the environment variables above are configured in Vercel.
