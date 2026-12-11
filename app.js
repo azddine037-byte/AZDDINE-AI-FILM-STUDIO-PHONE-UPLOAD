@@ -182,8 +182,10 @@ function sceneCard(sc) {
     <div class="row" style="margin-top:8px">
       <button class="mini bStill">صورة</button>
       <button class="mini bClip">حركة + سنّ</button>
+      <button class="mini bImport">استيراد مقطع</button>
       <button class="mini bPreview">تشغيل</button>
     </div>
+    <input type="file" accept="video/*" class="fClip" style="display:none">
     <p class="err e"></p>`;
   const body = wrap.querySelector(".body");
   const still = document.createElement("img"); still.className = "thumb"; still.alt = "مشهد " + sc.n;
@@ -198,6 +200,15 @@ function sceneCard(sc) {
   body.appendChild(vid);
   wrap.querySelector(".bStill").onclick = () => withBtn(wrap.querySelector(".bStill"), () => makeStill(sc, wrap));
   wrap.querySelector(".bClip").onclick = () => withBtn(wrap.querySelector(".bClip"), () => makeClip(sc, wrap));
+  wrap.querySelector(".bImport").onclick = () => wrap.querySelector(".fClip").click();
+  wrap.querySelector(".fClip").onchange = async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    await putAsset(akey("clip", sc.n), f);
+    sc.status = "done"; sc.error = "";
+    updateScene(sc, wrap);
+    log(`مشهد ${sc.n}: تم استيراد مقطع (${(f.size / 1048576).toFixed(1)} ميغا).`);
+  };
   wrap.querySelector(".bPreview").onclick = async () => {
     const b = await getAsset(akey("clip", sc.n)); if (!b) { wrap.querySelector(".e").textContent = "ما كاين حتى مقطع."; return; }
     vid.src = URL.createObjectURL(b); vid.style.display = "block"; vid.play().catch(() => {});
