@@ -412,6 +412,7 @@ exportBtn.addEventListener("click",async()=>{
    const audioStopped=(separateAudio&&audioRec)?new Promise(resolve=>{audioRec.onstop=resolve;}):null;
    recorder.start(1000);if(separateAudio&&audioRec)audioRec.start(1000);
    if(audioCtx)await Promise.race([audioCtx.resume(),new Promise(r=>setTimeout(r,1500))]);
+   if(audioEls.length&&audioCtx&&audioCtx.state!=="running")throw new Error("الهاتف حبس الصوت. عاود التصدير من زر «ركّب الفيلم وصدّرو» بيدك، وتأكد أن الصوت ماشي مكتوم.");
    await Promise.all(audioEls.map(a=>a.play().catch(()=>{})));
    const rate=Math.max(0.5,Math.min(1,+($("slowMotion").value||1)));
    for(let i=0;i<editorFiles.length;i++){
@@ -449,6 +450,7 @@ exportBtn.addEventListener("click",async()=>{
      try{const muxed=await muxAudioIntoMp4(blob,audioBlob);blob=muxed;usedType="video/mp4";ext="mp4";audioState="مع الصوت ✅";}
      catch(err){window.__muxError=err.message;audioState="بلا صوت (تعذر تركيب الصوت: "+err.message+")";}
    }else if(audioBlob&&audioBlob.size>1000){audioState="مع الصوت ✅";}
+   else if(audioEls.length>0){audioState="بلا صوت — المتصفح ما سجّلش الصوت. عاود التصدير وتأكد أن الصوت مسموح فالهاتف";}
    const expectedMs=editorFiles.reduce((sum,f)=>sum+Math.max(5,Math.min(20,+sceneSeconds[f.name]||10)),0)*1000;
    const gotMs=await new Promise(res=>{const u=URL.createObjectURL(blob);const v=document.createElement("video");let settled=false;const done=x=>{if(settled)return;settled=true;URL.revokeObjectURL(u);res(x);};v.onloadedmetadata=()=>done(isFinite(v.duration)?v.duration*1000:expectedMs);v.onerror=()=>done(null);setTimeout(()=>done(null),6000);v.src=u;});
    if(gotMs!==null&&gotMs<expectedMs*0.8)throw new Error(`الملف طلع قصير: ${(gotMs/1000).toFixed(1)} ثانية من ${Math.round(expectedMs/1000)}. عاود بلا صوت، ولا بدّل المتصفح`);
