@@ -20,10 +20,11 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <label>عنوان الفيلم</label><input id="title" maxlength="100" placeholder="مثلاً: سر القرية القديمة">
 <label>السكريبت</label><textarea id="script" placeholder="لصق هنا القصة أو السيناريو كامل..."></textarea>
 <label>وصف الشخصيات الثابت</label><textarea id="characters" style="min-height:76px" placeholder="مثلاً: آدم، شاب في الثلاثينات، شعر أسود قصير، معطف بني..."></textarea>
-<div class="row"><div><label>المدة</label><select id="duration"><option value="2">دقيقتان</option><option value="3" selected>3 دقائق</option><option value="4">4 دقائق</option><option value="5">5 دقائق</option></select></div>
+<div class="row"><div><label>المدة</label><select id="duration"><option value="1" selected>دقيقة واحدة</option><option value="2">دقيقتان</option><option value="3">3 دقائق</option><option value="4">4 دقائق</option><option value="5">5 دقائق</option></select></div>
 <div><label>لغة الحوار</label><select id="language"><option value="ar-MA">الدارجة المغربية</option><option value="ar">العربية الفصحى</option><option value="en">English</option><option value="fr">Français</option></select></div></div>
 <div class="row"><div><label>الأسلوب البصري</label><select id="style"><option value="cinematic realistic">سينمائي واقعي</option><option value="3D animation">أنيميشن ثلاثي الأبعاد</option><option value="anime">أنمي</option><option value="documentary">وثائقي</option></select></div>
 <div><label>أبعاد الصور</label><select id="ratio"><option value="16:9">أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select></div></div>
+<div id="planInfo" class="notice" style="margin:10px 0"></div>
 <button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
 <section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
 <section class="card" id="lockBox">
@@ -73,6 +74,24 @@ try{accessCode=localStorage.getItem("azddine_access_code")||"";}catch(_){accessC
 function codeHeaders(extra){const h={"Content-Type":"application/json",...(extra||{})};if(accessCode)h["X-App-Code"]=accessCode;return h;}
 async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:codeHeaders(options.headers)});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(r.status===401){$("lockBox").hidden=false;$("lockStatus").textContent="الكود ماشي صحيح ولا مازال ما دخلتيه. دخلو باش تكمل.";}if(!r.ok)throw new Error(apiErrorMessage(d));return d;}
 
+const DAILY_CLIP_QUOTA=6;
+function updatePlanInfo(){
+  const el=$("planInfo");if(!el)return;
+  const mins=+(($("duration")||{}).value||1);
+  const per=Math.max(5,Math.min(20,+(($("sceneDuration")||{}).value||10)));
+  const scenes=Math.ceil(mins*60/per);
+  const clips=scenes;
+  const ok=clips<=DAILY_CLIP_QUOTA;
+  el.innerHTML="";
+  const line1=document.createElement("div");
+  line1.textContent=`المدة ${mins} دقيقة = ${scenes} مشهد × ${per} ثانية تقريباً، وكيتسناو ${clips} مقطع حركة حقيقي.`;
+  const line2=document.createElement("div");
+  line2.style.cssText="margin-top:6px;font-weight:800;color:"+(ok?"#7ee787":"#ff9b9b");
+  line2.textContent=ok
+    ? `المجاني فاليوم كيكفي (حوالي ${DAILY_CLIP_QUOTA} مقاطع).`
+    : `تحذير: المجاني فاليوم كيدير حوالي ${DAILY_CLIP_QUOTA} مقاطع فقط. ${clips} مقاطع كتحتاج أكثر، يعني الفيلم غادي يوقف فالوسط. قصّر المدة ولا قسّم الفيلم على يومين.`;
+  el.append(line1,line2);
+}
 function refreshLock(){
   const box=$("lockBox");
   if(!box)return;
@@ -193,12 +212,42 @@ function savePending(o){try{localStorage.setItem(PENDING_KEY,JSON.stringify(o))}
 function rememberClip(num,eventId){const p=pendingClips();p[num]=eventId;savePending(p)}
 function forgetClip(num){const p=pendingClips();delete p[num];savePending(p)}
 
-function clipPlayer(holder,num,src){
-  fetch(src).then(r=>r.blob()).then(b=>{if(b&&b.size>1000)saveClip(num,b,b.type||"video/mp4")}).catch(()=>{});
+async function fetchClipBytes(src,tries){
+  let lastErr=null;
+  for(let i=0;i<(tries||3);i++){
+    try{
+      const r=await fetch(src,{cache:"no-store"});
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      const b=await r.blob();
+      if(!b||b.size<1000)throw new Error("ملف فارغ");
+      return b;
+    }catch(e){lastErr=e;await new Promise(r=>setTimeout(r,1500*(i+1)));}
+  }
+  throw lastErr||new Error("تعذر تحميل المقطع");
+}
+async function clipPlayer(holder,num,src){
   holder.innerHTML="";
-  const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
-  const dl=document.createElement("a");dl.href=src;dl.download="scene-"+num+".mp4";dl.textContent="⬇️ تحميل الفيديو (scene-"+num+".mp4)";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
-  holder.append(v,dl);
+  const loading=document.createElement("div");loading.className="hint";loading.style.marginTop="8px";
+  loading.textContent="كنحمّل المقطع باش يتلعب من الهاتف بلا نت...";
+  holder.append(loading);
+  try{
+    const blob=await fetchClipBytes(src,3);
+    saveClip(num,blob,blob.type||"video/mp4");
+    const url=URL.createObjectURL(blob);
+    holder.innerHTML="";
+    const v=document.createElement("video");v.src=url;v.controls=true;v.playsInline=true;v.preload="metadata";v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
+    const dl=document.createElement("a");dl.href=url;dl.download="scene-"+num+".mp4";dl.textContent="⬇️ تحميل الفيديو (scene-"+num+".mp4)";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
+    holder.append(v,dl);
+    v.load();
+    v.play().catch(()=>{});
+  }catch(e){
+    holder.innerHTML="";
+    const msg=document.createElement("div");msg.className="hint";msg.style.cssText="margin-top:8px;color:#ff9b9b";
+    msg.textContent="المقطع تصاوب ولكن ما قدرناش نحمّلوه فالهاتف ("+e.message+"). ما تسجلش، عاود جرّب.";
+    const retry=document.createElement("button");retry.className="btn secondary";retry.textContent="عاود التحميل";retry.style.marginTop="8px";
+    retry.onclick=()=>clipPlayer(holder,num,src);
+    holder.append(msg,retry);
+  }
 }
 
 async function pollClip(num,eventId,holder,btn){
@@ -563,6 +612,9 @@ exportBtn.addEventListener("click",async()=>{
 });
 
 const autoBtn=$("autoClips");if(autoBtn)autoBtn.onclick=()=>autoCollectClips(false);
+["duration","sceneDuration"].forEach(id=>{const el=$(id);if(el){el.addEventListener("change",updatePlanInfo);el.addEventListener("input",updatePlanInfo);}});
+updatePlanInfo();
+window.__studioDebug={clipPlayer,autoCollectClips,updatePlanInfo};
 setTimeout(()=>{autoCollectClips(true).catch(()=>{});},600);
 fetch("/api/health?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
   if(d&&d.image_provider_configured===true){
