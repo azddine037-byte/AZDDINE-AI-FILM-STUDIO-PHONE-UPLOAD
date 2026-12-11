@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-APP_VERSION = "2.3.8"
+APP_VERSION = "2.3.9"
 app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
@@ -409,7 +409,7 @@ def _aspect_ok(raw, width, height):
         return True
     want = width / float(height)
     got = w / float(h)
-    return abs(got - want) / want <= 0.18
+    return abs(got - want) / want <= 0.06
 
 def pollinations_image(prompt, width, height, seed, ref_bytes):
     key = os.getenv("POLLINATIONS_API_KEY")
@@ -465,15 +465,20 @@ def generate_image(data: ImageRequest):
                   % (data.style, data.scene_number, scene_en))
     errors = []
     if cf:
-        try:
-            raw, ctype = cloudflare_image(prompt, width, height, seed, ref)
-            return {"ok": True, "content_type": ctype, "image_base64": base64.b64encode(raw).decode("ascii"),
-                    "scene_number": data.scene_number, "provider": "cloudflare", "used_reference": bool(ref)}
-        except HTTPException as e:
-            errors.append(str(e.detail))
-        except Exception as e:
-            errors.append(str(e))
-    if poll:
+        for attempt in range(2):
+            try:
+                raw, ctype = cloudflare_image(prompt, width, height, seed + attempt, ref)
+                return {"ok": True, "content_type": ctype, "image_base64": base64.b64encode(raw).decode("ascii"),
+                        "scene_number": data.scene_number, "provider": "cloudflare", "used_reference": bool(ref)}
+            except HTTPException as e:
+                errors.append(str(e.detail))
+                if "مركبة" in str(e.detail):
+                    continue
+                break
+            except Exception as e:
+                errors.append(str(e))
+                break
+    if poll and not cf:
         try:
             raw, ctype = pollinations_image(prompt, width, height, seed, ref)
             return {"ok": True, "content_type": ctype, "image_base64": base64.b64encode(raw).decode("ascii"),
