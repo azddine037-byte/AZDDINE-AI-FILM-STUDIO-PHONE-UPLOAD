@@ -126,7 +126,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 async function health() {
   try {
     const d = await api("/health");
-    $("ver").textContent = d.version || "3.0.0";
+    $("ver").textContent = d.version || "3.2.2";
     $("dot").className = "dot ok";
     return d;
   } catch (e) { $("dot").className = "dot bad"; return null; }
