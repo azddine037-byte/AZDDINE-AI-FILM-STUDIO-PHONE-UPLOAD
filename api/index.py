@@ -653,6 +653,21 @@ async def api_job(kind: str, job_id: str, budget: int = 50):
     if kind not in HF_SPACES:
         return _j({"error": "unknown_kind"}, 400)
     state, payload = _hf_stream(kind, job_id, budget=max(10, min(120, budget)))
+    if state == "error":
+        # Gradio reports most handler failures as a bare null; one retry usually
+        # surfaces the real text (quota, queue, model error).
+        state2, payload2 = _hf_stream(kind, job_id, budget=25)
+        if state2 == "done":
+            state, payload = state2, payload2
+        else:
+            detail = (payload or {}).get("detail")
+            if not detail or detail in ("null", "None"):
+                detail = (
+                    "محرك الحركة المجاني ديال Hugging Face رفض المهمة بلا تفصيل. "
+                    "غالبا الكريدي المجاني ديال GPU خلص لليوم، وكيرجع بعد 24 ساعة. "
+                    "جرّب من بعد، ولا استورد مقطع من Flow."
+                )
+            return _j({"state": "error", "detail": detail})
     if state != "done":
         return _j({"state": state, "detail": payload})
     url = _find_file(payload.get("data"))
