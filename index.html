@@ -320,11 +320,20 @@ clipInput.addEventListener("change",()=>{
   editorStatus.textContent=editorFiles.length?`وجدنا ${editorFiles.length} مقاطع. رتبناهم حسب رقم المشهد فالاسم (scene-1، scene-2 ...).`:"اختار مقاطع الفيديو باش تبدا عملية المونتاج.";
 });
 function waitEvent(el,ok,fail,timeout=120000){return new Promise((resolve,reject)=>{let t=setTimeout(()=>done(false,new Error("انتهت مهلة تحميل الوسيط.")),timeout);function clean(){clearTimeout(t);el.removeEventListener(ok,onok);el.removeEventListener(fail,onfail)}function done(g,v){clean();g?resolve(v):reject(v)}function onok(){done(true)}function onfail(){done(false,new Error("تعذر قراءة ملف الوسائط."))}el.addEventListener(ok,onok,{once:true});el.addEventListener(fail,onfail,{once:true});});}
-function chooseRecorderType(){const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];return types.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||"";}
+function createRecorder(stream,height){
+  const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+  const bits={videoBitsPerSecond:height>=1080?5000000:2500000};
+  for(const t of types){
+    if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&!MediaRecorder.isTypeSupported(t))continue;
+    try{return new MediaRecorder(stream,Object.assign({mimeType:t},bits));}catch(_){}
+  }
+  try{return new MediaRecorder(stream,bits);}catch(_){}
+  try{return new MediaRecorder(stream);}catch(_){}
+  return null;
+}
 exportBtn.addEventListener("click",async()=>{
  if(!editorFiles.length)return;
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){editorStatus.textContent="هاد المتصفح ما كيدعمش تسجيل الفيديو من Canvas. جرّب Chrome محدّث.";return;}
- const type=chooseRecorderType();if(!type){editorStatus.textContent="المتصفح ما كيدعمش صيغة تصدير متاحة.";return;}
  exportBtn.disabled=true;$('filmDownload').hidden=true;editorStatus.textContent="كنوجد الفيلم... ما تسدّش الصفحة حتى يسالي التصدير.";
  const canvas=$("editCanvas"),ctx=canvas.getContext("2d");
  const vertical=$("exportRatio").value==="9:16",height=+$('exportQuality').value;canvas.width=vertical?Math.round(height*9/16):Math.round(height*16/9);canvas.height=height;
@@ -336,7 +345,7 @@ exportBtn.addEventListener("click",async()=>{
      }
      audioDest.stream.getAudioTracks().forEach(t=>canvasStream.addTrack(t));
    }
-   recorder=new MediaRecorder(canvasStream,{mimeType:type,videoBitsPerSecond:height>=1080?5000000:2500000});
+   recorder=createRecorder(canvasStream,height);if(!recorder)throw new Error("المتصفح ما كيدعمش صيغة تصدير متاحة");
    recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
    const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error("وقع خطأ أثناء التسجيل."));});
    recorder.start(1000);
@@ -369,7 +378,7 @@ exportBtn.addEventListener("click",async()=>{
    }
    recorder.stop();await stopped;
    audioEls.forEach(a=>{a.pause();if(a.src.startsWith("blob:"))URL.revokeObjectURL(a.src)});if(audioCtx)await audioCtx.close();
-   const ext=type.includes("mp4")?"mp4":"webm";const blob=new Blob(chunks,{type:type.split(";")[0]});
+   const usedType=(recorder&&recorder.mimeType)||"video/webm";const ext=usedType.includes("mp4")?"mp4":"webm";const blob=new Blob(chunks,{type:usedType.split(";")[0]});
    if(editorOutputUrl)URL.revokeObjectURL(editorOutputUrl);editorOutputUrl=URL.createObjectURL(blob);
    const link=$("filmDownload");link.href=editorOutputUrl;link.download="AZDDINE-AI-FILM."+ext;link.textContent="⬇️ تحميل الفيلم النهائي ("+ext.toUpperCase()+" — "+(blob.size/1048576).toFixed(1)+" MB)";link.hidden=false;
    editorStatus.textContent=`نجح تركيب ${editorFiles.length} مقاطع — ${sceneTotalSeconds()} ثانية (${(sceneTotalSeconds()/60).toFixed(1)} دقيقة). الصيغة: ${ext.toUpperCase()}. حمّل الملف وخليه يكمل التنزيل.`;
