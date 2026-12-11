@@ -189,7 +189,7 @@ function sceneCard(sc) {
       <button class="mini bImport">استيراد مقطع</button>
       <button class="mini bPreview">تشغيل</button>
     </div>
-    <input type="file" accept="video/*" class="fClip" style="display:none">
+    <input type="file" accept="video/*" class="fClip" aria-label="استيراد مقطع" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <p class="err e"></p>`;
   const body = wrap.querySelector(".body");
   const still = document.createElement("img"); still.className = "thumb"; still.alt = "مشهد " + sc.n;
@@ -457,9 +457,9 @@ async function renderFilm() {
       const c = clips[i];
       const src = "src" + i + ".mp4", out = "n" + i + ".mp4";
       await ff.writeFile(src, new Uint8Array(await c.blob.arrayBuffer()));
-      let code = await ff.exec(["-y", "-i", src, "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-shortest", out]);
+      let code = await ff.exec(["-y", "-i", src, "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-shortest", out]);
       if (code !== 0) {
-        code = await ff.exec(["-y", "-i", src, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-shortest", out]);
+        code = await ff.exec(["-y", "-i", src, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-shortest", out]);
       }
       if (code !== 0) throw new Error("فشل تحويل المقطع " + c.n);
       try { await ff.deleteFile(src); } catch (_) {}
@@ -490,7 +490,7 @@ async function renderFilm() {
           chain += `[${last}][${i + 1}:v]overlay=0:0:enable='between(t,${s.start.toFixed(2)},${s.end.toFixed(2)})'[${outl}];`;
           last = outl;
         });
-        args.push("-filter_complex", chain.replace(/;$/, ""), "-map", "[" + last + "]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", "final.mp4");
+        args.push("-filter_complex", chain.replace(/;$/, ""), "-map", "[" + last + "]", "-map", "0:a?", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", "final.mp4");
         code = await ff.exec(args);
         if (code !== 0) { rlog("الترجمة فشلت، كنصدّرو الفيلم بلا ترجمة."); } else finalName = "final.mp4";
       }
