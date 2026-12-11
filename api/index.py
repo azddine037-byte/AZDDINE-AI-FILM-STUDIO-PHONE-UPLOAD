@@ -312,6 +312,77 @@ async def api_image(req: FRequest):
     return _j({"error": "image_failed", "message": "ما قدرناش نولّدو الصورة.", "detail": errs}, 502)
 
 
+# ---------------------------------------------------------------- providers: video
+POLL_BASE = "https://gen.pollinations.ai"
+VIDEO_MODELS = [
+    "google/veo-3.1-fast",
+    "bytedance/seedance-2.5-fast",
+    "kwaivgi/kling-v4.0-flash",
+    "alibaba/wan-3.0",
+    "lightricks/ltx-2.5-fast",
+]
+
+
+def _poll_image_url(prompt, seed=1, width=1280, height=720):
+    q = urlencode({"model": "flux", "width": width, "height": height, "seed": int(seed) % 100000, "nologo": "true"})
+    return f"{POLL_BASE}/image/{quote(prompt[:900])}?{q}"
+
+
+@app.get("/api/video/models")
+async def api_video_models():
+    key = POLL_TOKEN()
+    if not key:
+        return _j({"models": VIDEO_MODELS, "provider": "fallback", "error": "no_key"})
+    st, raw, _ = _http(f"{POLL_BASE}/video/models", headers={"Authorization": f"Bearer {key}"}, timeout=30)
+    if st != 200:
+        return _j({"models": VIDEO_MODELS, "provider": "fallback", "error": f"pollinations_{st}"})
+    return _j({"models": _json_or_text(raw), "provider": "pollinations"})
+
+
+@app.post("/api/video")
+async def api_video(req: FRequest):
+    body = await req.json()
+    prompt = (body.get("prompt") or "").strip()
+    if not prompt:
+        return _j({"error": "empty_prompt"}, 400)
+    key = POLL_TOKEN()
+    if not key:
+        return _j({"error": "pollinations_not_configured"}, 500)
+    model = body.get("model") or "google/veo-3.1-fast"
+    q = {
+        "model": model,
+        "duration": int(body.get("duration") or 8),
+        "aspectRatio": body.get("aspect") or "16:9",
+        "resolution": body.get("resolution") or "720p",
+        "seed": int(body.get("seed") or 1) % 1000000,
+    }
+    if body.get("audio"):
+        q["audio"] = "true"
+    img = (body.get("image_url") or "").strip()
+    if not img and body.get("image_prompt"):
+        img = _poll_image_url(body["image_prompt"], q["seed"], 1280, 720)
+    if img:
+        q["image"] = img
+    url = f"{POLL_BASE}/video/{quote(prompt[:900])}?" + urlencode(q)
+    st, raw, hdrs = _http(url, headers={"Authorization": f"Bearer {key}", "Accept": "video/mp4"}, timeout=290)
+    if st != 200:
+        detail = _json_or_text(raw)
+        return _j(
+            {
+                "error": "video_failed",
+                "status": st,
+                "message": "محرك الفيديو رفض الطلب.",
+                "detail": detail if isinstance(detail, str) else json.dumps(detail)[:500],
+                "model": model,
+            },
+            502,
+        )
+    if len(raw) < 20000:
+        return _j({"error": "video_too_small", "bytes": len(raw)}, 502)
+    link = hdrs.get("Link") or hdrs.get("link") or ""
+    return _j({"b64": _bytes_to_b64(raw), "mime": "video/mp4", "model": model, "link": link, "bytes": len(raw)})
+
+
 # ---------------------------------------------------------------- providers: voice
 XI_BASE = "https://api.elevenlabs.io/v1"
 DEFAULT_VOICES = [
