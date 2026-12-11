@@ -62,9 +62,12 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <script>
 const $=id=>document.getElementById(id);
 let currentScenes=[], refImage=null, refScene=null;
+let filmSeed=0;
+const charRefs=new Map();
 const generatedImages=new Map();
 let currentVoiceUrl=null;
 function apiErrorMessage(d){let m=d&&d.detail;if(Array.isArray(m))m=m.map(x=>(x&&(x.msg||x.message))||"").filter(Boolean).join(" / ");if(m&&typeof m==="object")m=m.msg||m.message||"";m=(m==null?"":String(m)).trim();if(!m)return "وقع خطأ في الخادم.";const len=m.match(/at most (\d+) characters/i);if(len)return "النص اللي مشا للخدمة طويل بزاف (الحد "+len[1]+" حرف). قصّر الوصف وعاود.";if(/at least|too short/i.test(m))return "النص قصير بزاف على الخدمة. زيد شوية تفاصيل وعاود.";if(/field required|missing/i.test(m))return "خاص تكمل الخانات الضرورية قبل التوليد.";if(/valid string|string_type/i.test(m))return "الخانة خاصها تكون نص. راجع الوصف وعاود.";return m;}
+try{filmSeed=+(localStorage.getItem("azddine_film_seed")||0)||0;}catch(_){filmSeed=0;}
 let accessCode="";
 try{accessCode=localStorage.getItem("azddine_access_code")||"";}catch(_){accessCode="";}
 function codeHeaders(extra){const h={"Content-Type":"application/json",...(extra||{})};if(accessCode)h["X-App-Code"]=accessCode;return h;}
@@ -126,15 +129,21 @@ function showScene(s){
 
 async function generateImage(s,b,out){
   b.disabled=true;b.textContent="جاري توليد الصورة...";
-  const useRef=refImage&&refScene!==s.number?refImage:"";
+  const sceneChars=(s.characters||[]).map(c=>String(c).trim()).filter(Boolean);
+  let useRef="";
+  for(const c of sceneChars){if(charRefs.has(c)){useRef=charRefs.get(c);break;}}
+  if(!useRef&&refImage&&refScene!==s.number)useRef=refImage;
+  const seed=filmSeed||Math.floor(Math.random()*2000000000);
   try{
-    const d=await api("/api/images",{method:"POST",body:JSON.stringify({prompt:s.visual_prompt,characters:$("characters").value,style:$("style").value,aspect_ratio:$("ratio").value,scene_number:s.number,reference_image:useRef,seed:Math.floor(Math.random()*2000000000)})});
+    const d=await api("/api/images",{method:"POST",body:JSON.stringify({prompt:s.visual_prompt,characters:$("characters").value,style:$("style").value,aspect_ratio:$("ratio").value,scene_number:s.number,reference_image:useRef,seed:seed})});
     out.innerHTML="";
     const img=document.createElement("img");img.src="data:"+d.content_type+";base64,"+d.image_base64;img.alt="صورة المشهد "+s.number;
     const a=document.createElement("a");a.href=img.src;a.download=`azddine-scene-${s.number}.jpg`;a.textContent="تحميل الصورة للهاتف";a.style.cssText="display:inline-block;color:#f4bd58;margin-top:9px";
     const meta=document.createElement("div");meta.className="hint";meta.style.cssText="margin-top:6px;color:#8198b1";
-    meta.textContent=(d.provider==="cloudflare"?"Cloudflare":"Pollinations")+(d.used_reference?" · بمرجع الشخصيات":" · بلا مرجع");
+    const refChar=sceneChars.find(c=>charRefs.has(c));
+    meta.textContent=(d.provider==="cloudflare"?"Cloudflare":"Pollinations")+(d.used_reference?(" · بمرجع "+(refChar||"الشخصيات")):" · بلا مرجع")+(" · seed "+seed);
     generatedImages.set(s.number,d.image_base64); $("allVideos").disabled=false;
+    sceneChars.forEach(c=>{if(!charRefs.has(c))charRefs.set(c,d.image_base64);});
     const animBtn=document.createElement("button");animBtn.className="btn secondary";animBtn.textContent="🎬 حرّك هاد الصورة (حتى 5 ثواني)";animBtn.style.marginTop="10px";
     const animOut=document.createElement("div");animOut.className="hint";animOut.style.marginTop="8px";
     animBtn.onclick=()=>animateScene(s.number,d.image_base64,animBtn,animOut);
@@ -229,7 +238,9 @@ $("start").onclick=async()=>{
   const script=$("script").value.trim();
   if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
   const b=$("start");b.disabled=true;b.textContent="جاري التحليل...";
-  refImage=null;refScene=null;generatedImages.clear();$("allVideos").disabled=true;
+  refImage=null;refScene=null;generatedImages.clear();charRefs.clear();
+  filmSeed=Math.floor(Math.random()*2000000000);try{localStorage.setItem("azddine_film_seed",String(filmSeed));}catch(_){}
+  $("allVideos").disabled=true;
   try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:+$("duration").value,language:$("language").value,visual_style:$("style").value})});
     currentScenes=j.scenes;
     $("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;
