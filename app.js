@@ -26,7 +26,7 @@ async function api(path, body, method) {
   });
   let d = null;
   try { d = await r.json(); } catch (_) { d = { error: "bad_response", status: r.status }; }
-  if (r.status === 401) { showGate(); throw new Error("كود الدخول ماشي صحيح."); }
+  if (r.status === 401) { throw new Error("ماشي مصرح."); }
   if (!r.ok) {
     const msg = d && (d.message || d.error) ? (d.message || d.error) : ("HTTP " + r.status);
     const e = new Error(msg); e.payload = d; throw e;
@@ -521,9 +521,6 @@ async function boot() {
 }
 (async function start() {
   CODE = readCode();
-  const h = await health();
-  if (!h) { showGate(); return; }
-  if (!CODE) { showGate(); return; }
   hideGate();
   await boot();
 })();

@@ -43,29 +43,35 @@ app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 NO_STORE = "no-store, max-age=0, must-revalidate"
 
 
-# ---------------------------------------------------------------- access gate
-def _access_code():
-    return (os.getenv("APP_ACCESS_CODE") or "").strip()
+# ---------------------------------------------------------------- limits
+# The studio holds no user data server-side (assets live in his browser) and
+# every provider is on a free tier, so the old shared access code is no longer
+# a wall between him and his own studio. Instead each IP gets a light budget.
+_RATE = {}
+_RATE_WINDOW = 600
+_RATE_MAX = 90
 
 
-def _code_ok(req: FRequest):
-    required = _access_code()
-    if not required:
-        return True
-    supplied = (req.headers.get("x-app-code") or "").strip()
-    if not supplied:
-        supplied = (req.query_params.get("code") or "").strip()
-    return bool(supplied) and hmac.compare_digest(supplied, required)
+def _rate_ok(req):
+    try:
+        ip = (req.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (req.client.host if req.client else "?")
+    except Exception:
+        ip = "?"
+    now = time.time()
+    hits = [t for t in _RATE.get(ip, []) if now - t < _RATE_WINDOW]
+    hits.append(now)
+    _RATE[ip] = hits[-200:]
+    return len(hits) <= _RATE_MAX
 
 
 @app.middleware("http")
 async def _gate(request: FRequest, call_next):
     path = request.url.path or ""
-    if path.startswith("/api/") and path not in ("/api/health", "/api/ping"):
-        if not _code_ok(request):
+    if path.startswith("/api/") and path not in ("/api/health", "/api/ping", "/api/config", "/api/selftest"):
+        if not _rate_ok(request):
             return JSONResponse(
-                {"error": "code_required", "message": "كود الدخول مطلوب.", "version": APP_VERSION},
-                status_code=401,
+                {"error": "rate_limited", "message": "بزاف من الطلبات. تسنّى شوية."},
+                status_code=429,
                 headers={"Cache-Control": NO_STORE},
             )
     resp = await call_next(request)
