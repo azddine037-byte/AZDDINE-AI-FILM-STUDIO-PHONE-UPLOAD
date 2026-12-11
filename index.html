@@ -45,8 +45,9 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. التحريك (فيديو 3-4 تواني) عبر Wan 2.2 على Hugging Face: مجاني بحد صغير فالنهار (2-4 كليبات)، كتتجدد غداً. الصوت والتركيب مراحل لاحقة.</div></section>
 <section class="card" id="filmEditor">
 <h2>🧩 المرحلة الخامسة: AZDDINE AI FILM EDITOR</h2>
-<div class="notice">حمّل مقاطع المشاهد من الأعلى، ثم اختارها هنا بالترتيب. تقدر تزيد صوت الحوار والموسيقى، وتصدّر الفيلم من الهاتف. التصدير كيتدار داخل المتصفح؛ الصيغة كتكون MP4 إلا كان المتصفح كيدعمها، وإلا WebM.</div>
-<label>🎬 مقاطع الفيديو — اختارهم بالترتيب ديال المشاهد</label><input id="editClips" type="file" accept="video/*" multiple>
+<div class="notice">المقاطع كتتجمع أوتوماتيكياً من المشاهد اللي حرّكتيها، مرتبة حسب رقم المشهد، وكتبان هنا بوحدها. زيد صوت الحوار والموسيقى إلا بغيت، ومن بعد صدّر الفيلم من الهاتف. التصدير كيتدار داخل المتصفح وكيطلع دائماً MP4 (H.264)؛ إلا حطيت صوت كيتزاد معاه كـAAC فنفس الملف. أول مرة كتصدّر بالصوت كيتحمّل حوالي 30 ميغا مرة وحدة، من بعد كيولي سريع.</div>
+<label>🎬 مقاطع الفيديو — كتتجمع أوتوماتيكياً (وتقدر تختار بيدك إلا بغيت)</label><input id="editClips" type="file" accept="video/*" multiple>
+<div class="row"><div><button class="btn secondary" id="autoClips" style="margin-top:8px">🔄 اجمع مقاطع المشاهد أوتوماتيكياً</button></div></div>
 <div id="clipList" class="status" style="margin-top:8px">مازال ما اخترتي حتى مقطع.</div>
 <div class="row"><div><label>🎙️ ملف الحوار / التعليق الصوتي</label><input id="editVoice" type="file" accept="audio/*"></div><div><label>🎵 الموسيقى الخلفية (اختياري)</label><input id="editMusic" type="file" accept="audio/*"></div></div>
 <div class="row"><div><label>مستوى صوت الحوار</label><input id="voiceVolume" type="range" min="0" max="1" step="0.05" value="1"></div><div><label>مستوى الموسيقى</label><input id="musicVolume" type="range" min="0" max="1" step="0.05" value="0.18"></div></div>
@@ -54,7 +55,7 @@ textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;bor
 <canvas id="editCanvas" width="1280" height="720" style="width:100%;background:#02070d;border-radius:12px;margin-top:12px"></canvas>
 <div id="editorStatus" class="status" style="margin-top:10px">اختار مقاطع الفيديو باش تبدا عملية المونتاج.</div>
 <button class="btn" id="exportFilm" disabled>🚀 ركّب الفيلم وصدّرو</button>
-<a id="filmDownload" hidden class="btn secondary" style="display:block;text-align:center;text-decoration:none" download="AZDDINE-AI-FILM.webm">⬇️ تحميل الفيلم النهائي</a>
+<a id="filmDownload" hidden class="btn secondary" style="display:block;text-align:center;text-decoration:none" download="AZDDINE-AI-FILM.mp4">⬇️ تحميل الفيلم النهائي</a>
 </section>
 
 <div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
@@ -145,6 +146,17 @@ async function generateImage(s,b,out){
   finally{b.disabled=false;}
 }
 
+// خزن المقاطع فالهاتف (IndexedDB) باش المحرر يجمعهم بوحدو من بعد
+const CLIP_DB="azddine_studio_clips";
+function clipDB(){return new Promise((res,rej)=>{try{const r=indexedDB.open(CLIP_DB,1);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains("clips"))db.createObjectStore("clips",{keyPath:"num"});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
+async function saveClip(num,blob,type){
+  try{const db=await clipDB();const t=type||blob.type||"video/mp4";
+    await new Promise((res,rej)=>{const tx=db.transaction("clips","readwrite");tx.objectStore("clips").put({num:+num,blob:new Blob([blob],{type:t}),type:t,ts:Date.now()});tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});
+  }catch(_){}
+}
+async function listClips(){
+  try{const db=await clipDB();return await new Promise((res,rej)=>{const tx=db.transaction("clips","readonly");const q=tx.objectStore("clips").getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error);});}catch(_){return [];}
+}
 const PENDING_KEY="azddine_pending_clips";
 function pendingClips(){try{return JSON.parse(localStorage.getItem(PENDING_KEY)||"{}")}catch(_){return {}}}
 function savePending(o){try{localStorage.setItem(PENDING_KEY,JSON.stringify(o))}catch(_){}}
@@ -152,6 +164,7 @@ function rememberClip(num,eventId){const p=pendingClips();p[num]=eventId;savePen
 function forgetClip(num){const p=pendingClips();delete p[num];savePending(p)}
 
 function clipPlayer(holder,num,src){
+  fetch(src).then(r=>r.blob()).then(b=>{if(b&&b.size>1000)saveClip(num,b,b.type||"video/mp4")}).catch(()=>{});
   holder.innerHTML="";
   const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
   const dl=document.createElement("a");dl.href=src;dl.download="scene-"+num+".mp4";dl.textContent="⬇️ تحميل الفيديو (scene-"+num+".mp4)";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
@@ -310,6 +323,17 @@ function renderClipRows(){
   updateRuntime();
 }
 
+async function autoCollectClips(quiet){
+  const items=await listClips();
+  if(!items.length){if(!quiet)editorStatus.textContent="ما لقيناش مقاطع محفوظة فالهاتف. حرّك المشاهد من فوق، ولا اختار المقاطع بيدك.";return 0;}
+  items.sort((a,b)=>a.num-b.num);
+  const dt=new DataTransfer();
+  for(const it of items){const name="scene-"+it.num+".mp4";dt.items.add(new File([it.blob],name,{type:it.type||"video/mp4"}));}
+  clipInput.files=dt.files;
+  clipInput.dispatchEvent(new Event("change",{bubbles:true}));
+  editorStatus.textContent=`جمعنا ${items.length} مقاطع من الفيلم ورتبناهم حسب رقم المشهد. تقدر تصدّر دابا، ولا تزيد مقاطع بيدك.`;
+  return items.length;
+}
 clipInput.addEventListener("change",()=>{
   editorFiles=Array.from(clipInput.files||[]).filter(f=>f.type.startsWith("video/"));
   const sceneNo=f=>{const m=(f.name||"").match(/(\d{1,3})/);return m?+m[1]:9999;};
@@ -435,6 +459,8 @@ exportBtn.addEventListener("click",async()=>{
  }finally{exportBtn.disabled=false;}
 });
 
+const autoBtn=$("autoClips");if(autoBtn)autoBtn.onclick=()=>autoCollectClips(false);
+setTimeout(()=>{autoCollectClips(true).catch(()=>{});},600);
 fetch("/api/health?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
   if(d&&d.image_provider_configured===true){
     const p=d.primary_provider==="cloudflare"?"Cloudflare":(d.primary_provider==="pollinations"?"Pollinations":"");
