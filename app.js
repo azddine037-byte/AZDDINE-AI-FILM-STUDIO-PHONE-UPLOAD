@@ -182,6 +182,7 @@ function sceneCard(sc) {
     <div class="row" style="margin-top:8px">
       <button class="mini bStill">صورة</button>
       <button class="mini bClip">حركة + سنّ</button>
+      <button class="mini bCopy">انسخ المطالبة</button>
       <button class="mini bImport">استيراد مقطع</button>
       <button class="mini bPreview">تشغيل</button>
     </div>
@@ -200,6 +201,11 @@ function sceneCard(sc) {
   body.appendChild(vid);
   wrap.querySelector(".bStill").onclick = () => withBtn(wrap.querySelector(".bStill"), () => makeStill(sc, wrap));
   wrap.querySelector(".bClip").onclick = () => withBtn(wrap.querySelector(".bClip"), () => makeClip(sc, wrap));
+  wrap.querySelector(".bCopy").onclick = async () => {
+    const txt = `المشهد ${sc.n}\nالصورة: ${sc.image || ""}\nالحركة: ${sc.motion || ""}\nالحوار: ${sc.dialogue || ""}`;
+    try { await navigator.clipboard.writeText(txt); wrap.querySelector(".e").textContent = "تنسخت المطالبة."; }
+    catch (_) { wrap.querySelector(".e").textContent = txt; }
+  };
   wrap.querySelector(".bImport").onclick = () => wrap.querySelector(".fClip").click();
   wrap.querySelector(".fClip").onchange = async (ev) => {
     const f = ev.target.files && ev.target.files[0];
@@ -335,6 +341,23 @@ $("runAll").addEventListener("click", () => {
   runAll(todo.length ? todo : P.scenes);
 });
 $("rerunAll").addEventListener("click", () => { if (!P) return; runAll(P.scenes); });
+$("packBtn").addEventListener("click", async () => {
+  if (!P) return;
+  const lines = [`فيلم: ${P.title}`, `اللغة: ${P.language} · النوع: ${P.genre} · المدة: ${P.seconds} ثانية`, ""];
+  P.scenes.forEach((sc) => {
+    lines.push(`— المشهد ${sc.n} —`);
+    lines.push(`الصورة: ${sc.image || ""}`);
+    lines.push(`الحركة: ${sc.motion || ""}`);
+    if (sc.dialogue) lines.push(`الحوار (${sc.speaker || "شخصية"}): ${sc.dialogue}`);
+    lines.push("");
+  });
+  const txt = lines.join("\n");
+  try { await navigator.clipboard.writeText(txt); log("تنسخت حزمة المطالبات كاملة (" + P.scenes.length + " مشهد)."); }
+  catch (_) { log(txt.slice(0, 400)); }
+  const b = new Blob([txt], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(b); a.download = (P.title || "prompts") + ".txt"; a.click();
+});
 $("addScene").addEventListener("click", () => {
   if (!P) return;
   const n = (P.scenes[P.scenes.length - 1]?.n || 0) + 1;
