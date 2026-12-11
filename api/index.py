@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-APP_VERSION = "2.3.2"
+APP_VERSION = "2.3.3"
 app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
@@ -404,11 +404,18 @@ def generate_image(data: ImageRequest):
     chars_clean = strip_dialogue_markers(data.characters)[:700]
     scene_clean = strip_dialogue_markers(data.prompt)[:900]
     scene_en = to_english(("%s %s" % (chars_clean, scene_clean)).strip())[:1400]
-    prompt = ("%s, single cinematic film still, one frame, scene %d. Consistent character appearance. %s. "
-              "Detailed environment, coherent lighting, no captions, no watermark, no grid, no collage."
-              % (data.style, data.scene_number, scene_en))
     seed = data.seed or random.randint(1, 2_000_000_000)
     ref = _decode_ref(data.reference_image)
+    if ref:
+        prompt = ("%s, single cinematic film still, one frame, scene %d. The same person as the reference image: "
+                  "identical face, hair and clothing, but in a NEW scene and a NEW location. %s. "
+                  "Do not reuse the reference background or camera angle. Detailed environment, coherent lighting, "
+                  "no captions, no watermark, no grid, no collage."
+                  % (data.style, data.scene_number, scene_en))
+    else:
+        prompt = ("%s, single cinematic film still, one frame, scene %d. Consistent character appearance. %s. "
+                  "Detailed environment, coherent lighting, no captions, no watermark, no grid, no collage."
+                  % (data.style, data.scene_number, scene_en))
     errors = []
     if cf:
         try:
