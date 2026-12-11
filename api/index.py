@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-APP_VERSION = "2.3.5"
+APP_VERSION = "2.3.6"
 app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
@@ -29,6 +29,8 @@ def _code_ok(request):
     if not required:
         return False
     supplied = (request.headers.get("x-app-code") or "").strip()
+    if not supplied:
+        supplied = (request.query_params.get("code") or "").strip()
     return bool(supplied) and hmac.compare_digest(supplied, required)
 
 @app.middleware("http")
