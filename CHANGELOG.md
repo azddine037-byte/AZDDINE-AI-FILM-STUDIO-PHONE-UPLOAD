@@ -17,3 +17,7 @@
 ## v2.1.0
 
 - Animate a scene image with Wan 2.2 on Hugging Face.
+
+## Build note
+
+- Editor export: H.264 MP4 when no audio file is chosen, WebM when one is, and a truncated file is refused instead of offered.
