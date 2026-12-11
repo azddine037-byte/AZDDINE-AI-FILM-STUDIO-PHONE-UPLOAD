@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-APP_VERSION = "2.3.3"
+APP_VERSION = "2.3.4"
 app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
@@ -359,6 +359,8 @@ def cloudflare_image(prompt, width, height, seed, ref_bytes):
     except (URLError, TimeoutError):
         raise HTTPException(status_code=504, detail="انتهت مهلة الاتصال بمزود الصور. عاود المحاولة.")
     if ct.startswith("image/") and len(raw) > 1000:
+        if not _aspect_ok(raw, width, height):
+            raise HTTPException(status_code=502, detail="مزود الصور رجّع صورة مركبة (شبكة صور) عوض إطار واحد. عاود التوليد.")
         return raw, ct
     try:
         data = json.loads(raw.decode("utf-8", "ignore"))
@@ -366,8 +368,46 @@ def cloudflare_image(prompt, width, height, seed, ref_bytes):
         raise HTTPException(status_code=502, detail="مزود الصور رجّع جواباً غير صالح.")
     img = ((data.get("result") or {}).get("image") or "") if isinstance(data, dict) else ""
     if img:
-        return base64.b64decode(img), "image/jpeg"
+        _raw = base64.b64decode(img)
+        if not _aspect_ok(_raw, width, height):
+            raise HTTPException(status_code=502, detail="مزود الصور رجّع صورة مركبة (شبكة صور) عوض إطار واحد. عاود التوليد.")
+        return _raw, "image/jpeg"
     raise HTTPException(status_code=502, detail=_cf_error_message(raw, 0) or "مزود الصور (Cloudflare) رجع جواب فارغ.")
+
+def _image_size(raw):
+    """Return (width, height) for a PNG or JPEG payload, or None if unknown."""
+    try:
+        if raw[:8] == b"\x89PNG\r\n\x1a\n":
+            return (int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big"))
+        if raw[:2] == b"\xff\xd8":
+            i = 2
+            n = len(raw)
+            while i < n - 9:
+                if raw[i] != 0xFF:
+                    i += 1
+                    continue
+                marker = raw[i + 1]
+                if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    h = int.from_bytes(raw[i + 5:i + 7], "big")
+                    w = int.from_bytes(raw[i + 7:i + 9], "big")
+                    return (w, h)
+                seg = int.from_bytes(raw[i + 2:i + 4], "big")
+                i += 2 + seg
+    except Exception:
+        return None
+    return None
+
+def _aspect_ok(raw, width, height):
+    """Reject provider output that is not roughly the shape we asked for (grids, collages, squares)."""
+    size = _image_size(raw)
+    if not size or not width or not height:
+        return True
+    w, h = size
+    if not w or not h:
+        return True
+    want = width / float(height)
+    got = w / float(h)
+    return abs(got - want) / want <= 0.18
 
 def pollinations_image(prompt, width, height, seed, ref_bytes):
     key = os.getenv("POLLINATIONS_API_KEY")
@@ -382,7 +422,10 @@ def pollinations_image(prompt, width, height, seed, ref_bytes):
             data = json.loads(resp.read(8_000_000).decode("utf-8", "ignore"))
         b64 = ((data.get("data") or [{}])[0]).get("b64_json") or ""
         if not b64: raise HTTPException(status_code=502, detail="مزود الصور رجّع صورة فارغة.")
-        return base64.b64decode(b64), "image/jpeg"
+        raw = base64.b64decode(b64)
+        if not _aspect_ok(raw, width, height):
+            raise HTTPException(status_code=502, detail="مزود الصور رجّع صورة مركبة (شبكة صور) عوض إطار واحد. عاود التوليد.")
+        return raw, "image/jpeg"
     params = urlencode({"model": POLL_TEXT_MODEL, "width": width, "height": height, "safe": "true", "seed": seed})
     url = "https://gen.pollinations.ai/image/" + quote(prompt, safe="") + "?" + params
     req = Request(url, headers={"Authorization": "Bearer " + key, "Accept": "image/jpeg,image/png,image/webp"})
@@ -391,6 +434,8 @@ def pollinations_image(prompt, width, height, seed, ref_bytes):
         raw = resp.read(8_000_000)
     if not ct.startswith("image/") or not raw:
         raise HTTPException(status_code=502, detail="مزود الصور رجّع جواباً غير صالح.")
+    if not _aspect_ok(raw, width, height):
+        raise HTTPException(status_code=502, detail="مزود الصور رجّع صورة مركبة (شبكة صور) عوض إطار واحد. عاود التوليد.")
     return raw, ct
 
 @app.post("/api/images")
