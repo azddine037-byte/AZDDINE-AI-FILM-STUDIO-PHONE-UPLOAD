@@ -26,7 +26,7 @@ from urllib.error import HTTPError, URLError
 from fastapi import FastAPI, HTTPException, Request as FRequest
 from fastapi.responses import JSONResponse, Response, HTMLResponse
 
-APP_VERSION = "3.3.0"
+APP_VERSION = "3.3.1"
 
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent
