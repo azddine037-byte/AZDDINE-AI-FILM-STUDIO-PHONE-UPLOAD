@@ -192,6 +192,7 @@ function sceneCard(sc) {
       <button class="mini bStill">صورة</button>
       <button class="mini bClip">حركة + سنّ</button>
       <button class="mini bCopy">انسخ المطالبة</button>
+      <button class="mini bCard">بطاقة نص</button>
       <button class="mini bImport">استيراد مقطع</button>
       <button class="mini bPreview">تشغيل</button>
     </div>
@@ -206,6 +207,9 @@ function sceneCard(sc) {
   body.appendChild(d);
   const m = document.createElement("p"); m.className = "meta"; m.textContent = sc.motion || sc.image || "";
   body.appendChild(m);
+  const cardTxt = document.createElement("p"); cardTxt.className = "meta cardTxt";
+  cardTxt.textContent = sc.card ? "بطاقة: " + sc.card + (sc.cardSub ? " — " + sc.cardSub : "") : "";
+  body.appendChild(cardTxt);
   const vid = document.createElement("video"); vid.className = "preview"; vid.controls = true; vid.playsInline = true; vid.style.display = "none";
   body.appendChild(vid);
   wrap.querySelector(".bStill").onclick = () => withBtn(wrap.querySelector(".bStill"), () => makeStill(sc, wrap));
@@ -214,6 +218,18 @@ function sceneCard(sc) {
     const txt = `المشهد ${sc.n}\nالصورة: ${sc.image || ""}\nالحركة: ${sc.motion || ""}\nالحوار: ${sc.dialogue || ""}`;
     try { await navigator.clipboard.writeText(txt); wrap.querySelector(".e").textContent = "تنسخت المطالبة."; }
     catch (_) { wrap.querySelector(".e").textContent = txt; }
+  };
+  wrap.querySelector(".bCard").onclick = () => {
+    const cur = sc.card || "";
+    const t = window.prompt("النص اللي كيبان على الشاشة (بطاقة، بلا صوت)", cur);
+    if (t === null) return;
+    const curSub = sc.cardSub || "";
+    const sub = window.prompt("سطر صغير تحت النص (المصدر أو الإسناد) — خليه خاوي إلى ما بغيتيش", curSub);
+    if (sub === null) return;
+    sc.card = t.trim(); sc.cardSub = sub.trim();
+    updateScene(sc, wrap);
+    const mEl = wrap.querySelector(".cardTxt");
+    if (mEl) { mEl.textContent = sc.card ? "بطاقة: " + sc.card + (sc.cardSub ? " — " + sc.cardSub : "") : ""; }
   };
   wrap.querySelector(".bImport").onclick = () => wrap.querySelector(".fClip").click();
   wrap.querySelector(".fClip").onchange = async (ev) => {
@@ -465,7 +481,7 @@ async function orderedClips() {
   const out = [];
   for (const sc of P.scenes) {
     const b = await getAsset(akey("clip", sc.n));
-    if (b) out.push({ n: sc.n, blob: b, dialogue: sc.dialogue, speaker: sc.speaker });
+    if (b || sc.card) out.push({ n: sc.n, blob: b, dialogue: sc.dialogue, speaker: sc.speaker, card: sc.card || "", cardSub: sc.cardSub || "" });
   }
   return out;
 }
@@ -520,6 +536,40 @@ function subtitlePng(text, W, H) {
   return new Promise((res) => c.toBlob((b) => res(b), "image/png"));
 }
 
+function cardPng(text, sub, W, H) {
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#0a1714"); g.addColorStop(0.55, "#122a22"); g.addColorStop(1, "#0a1714");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(212,175,55,0.5)"; ctx.lineWidth = Math.max(2, W * 0.004);
+  ctx.strokeRect(W * 0.06, H * 0.07, W * 0.88, H * 0.86);
+  const fs = Math.round(W * (W > H ? 0.052 : 0.062));
+  ctx.font = "700 " + fs + "px Tahoma,'Segoe UI',Arial,sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.direction = "rtl";
+  const maxW = W * 0.78;
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  const lines = []; let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  const lh = fs * 1.55;
+  const totalH = lines.length * lh + (sub ? fs * 1.9 : 0);
+  let y = H / 2 - totalH / 2 + lh / 2;
+  ctx.fillStyle = "#f6efdc";
+  ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = fs * 0.25;
+  lines.forEach((ln) => { ctx.fillText(ln, W / 2, y, maxW); y += lh; });
+  if (sub) {
+    ctx.shadowBlur = 0;
+    const sfs = Math.round(fs * 0.62);
+    ctx.font = "600 " + sfs + "px Tahoma,'Segoe UI',Arial,sans-serif";
+    ctx.fillStyle = "rgba(212,175,55,0.95)";
+    ctx.fillText(sub, W / 2, y + sfs * 0.7, maxW);
+  }
+  return new Promise((res) => c.toBlob((b) => res(b), "image/png"));
+}
 async function renderFilm() {
   if (!P) return;
   const btn = $("renderBtn"); btn.disabled = true;
@@ -536,6 +586,27 @@ async function renderFilm() {
     for (let i = 0; i < clips.length; i++) {
       const c = clips[i];
       const src = "src" + i + ".mp4", out = "n" + i + ".mp4";
+      if (c.card) {
+        const cvoice = P.mode === "narration" ? await getAsset(akey("voice", c.n)) : null;
+        const cdur = cvoice ? await audioDuration(cvoice) : 5;
+        const png = await cardPng(c.card, c.cardSub || "", W, H);
+        await ff.writeFile("c" + i + ".png", new Uint8Array(await png.arrayBuffer()));
+        const cargs = ["-y", "-loop", "1", "-i", "c" + i + ".png"];
+        if (cvoice) {
+          await ff.writeFile("a" + i + ".mp3", new Uint8Array(await cvoice.arrayBuffer()));
+          cargs.push("-i", "a" + i + ".mp3");
+        } else {
+          cargs.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");
+        }
+        cargs.push("-vf", `scale=${W}:${H},setsar=1,fps=30,format=yuv420p`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27",
+          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-t", cdur.toFixed(2), out);
+        const codeC = await ff.exec(cargs);
+        if (codeC !== 0) throw new Error("فشل تركيب بطاقة النص " + c.n);
+        try { await ff.deleteFile("c" + i + ".png"); await ff.deleteFile("a" + i + ".mp3"); } catch (_) {}
+        names.push(out); durs.push(cdur);
+        setP(0.05 + 0.55 * ((i + 1) / clips.length), `تجهيز المقطع ${i + 1}/${clips.length}`);
+        continue;
+      }
       await ff.writeFile(src, new Uint8Array(await c.blob.arrayBuffer()));
       const voice = P.mode === "narration" ? await getAsset(akey("voice", c.n)) : null;
       if (voice) {
@@ -571,7 +642,7 @@ async function renderFilm() {
     if ($("subsMode").value !== "none") {
       const subs = [];
       let t = 0;
-      for (let i = 0; i < clips.length; i++) { const c = clips[i]; if (c.dialogue) subs.push({ text: c.dialogue, start: t, end: t + durs[i] }); t += durs[i]; }
+      for (let i = 0; i < clips.length; i++) { const c = clips[i]; if (c.dialogue && !c.card) subs.push({ text: c.dialogue, start: t, end: t + durs[i] }); t += durs[i]; }
       if (subs.length) {
         const args = ["-y", "-i", "film.mp4"];
         for (let i = 0; i < subs.length; i++) {
