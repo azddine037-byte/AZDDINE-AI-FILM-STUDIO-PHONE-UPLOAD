@@ -286,13 +286,19 @@ async def api_script(req: FRequest):
         err = err or "llm_empty"
     scenes = []
     for i, sc in enumerate(data.get("scenes") or []):
+        dlg = (sc.get("dialogue") or "").strip()
+        spk = (sc.get("speaker") or "").strip()
+        for pre in ([spk + ":", spk + " :"] if spk else []) + ["الراوي:", "الراوي :", "الراوية:"]:
+            if pre and dlg.startswith(pre):
+                dlg = dlg[len(pre):].strip()
+                break
         scenes.append(
             {
                 "n": int(sc.get("n") or i + 1),
                 "image": (sc.get("image") or "").strip(),
                 "motion": (sc.get("motion") or "").strip(),
-                "dialogue": (sc.get("dialogue") or "").strip(),
-                "speaker": (sc.get("speaker") or "").strip(),
+                "dialogue": dlg,
+                "speaker": spk,
                 "characters": sc.get("characters") or [],
             }
         )

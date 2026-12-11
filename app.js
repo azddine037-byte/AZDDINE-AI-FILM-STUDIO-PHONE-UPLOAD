@@ -273,7 +273,7 @@ async function pollJob(kind, job, onTick) {
     if (d.state === "error") {
       const detail = JSON.stringify(d.detail || d.raw || "");
       const quota = /quota|gpu|exceed|limit|token|sign in|auth/i.test(detail);
-      const e = new Error(quota ? ("الكريدي المجاني ديال محرك الحركة خلص دابا." + quotaResetText(detail) + " الفيلم محفوظ: غير حل الصفحة من بعد وغادي يكمّل وحدو.") : ("المحرك رفض المهمة: " + detail.slice(0, 200)));
+      const e = new Error(quota ? (("الكريدي المجاني ديال محرك الحركة خلص دابا." + (quotaResetText(detail) || " الحصة كترجع من بعد شي سوايع.") + " الفيلم محفوظ: غير حل الصفحة من بعد وغادي يكمّل وحدو.")) : ("المحرك رفض المهمة: " + detail.slice(0, 200)));
       e.quota = quota; e.detail = detail; throw e;
     }
     waited += 45;
