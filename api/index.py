@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-APP_VERSION = "2.3.4"
+APP_VERSION = "2.3.5"
 app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
