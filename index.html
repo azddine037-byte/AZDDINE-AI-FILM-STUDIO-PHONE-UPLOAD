@@ -1,657 +1,198 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#081321"><title>AZDDINE AI FILM STUDIO</title>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1220">
+<title>AZDDINE AI FILM STUDIO</title>
 <style>
-:root{--bg:#081321;--panel:#14263d;--line:#2b4664;--txt:#eff6ff;--muted:#a8bdd2;--gold:#f4bd58}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#1b3b5b 0,transparent 36%),var(--bg);color:var(--txt);font-family:system-ui,sans-serif}
-main{max-width:880px;margin:auto;padding:16px 13px 42px}.top{display:flex;align-items:center;gap:12px;margin:8px 0 18px}.logo{width:50px;height:50px;border-radius:15px;background:linear-gradient(135deg,#ffd477,#b96a20);display:grid;place-items:center;color:#201403;font-size:26px}
-h1{font-size:19px;margin:0}.sub,.hint{color:var(--muted);font-size:12px;line-height:1.8}.card{background:linear-gradient(145deg,#142740,#0e1b2c);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
-h2{font-size:16px;margin:0 0 10px}label{display:block;font-size:13px;margin:12px 0 7px}
-textarea,input,select{width:100%;background:#091727;border:1px solid #35516d;border-radius:12px;color:var(--txt);padding:12px;font:inherit;outline:none}textarea{min-height:180px;resize:vertical;line-height:1.8}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{border:0;border-radius:13px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;width:100%;background:linear-gradient(100deg,#f5c15e,#e99b3b);color:#211605;margin-top:12px}.btn.secondary{background:#1b3856;color:#edf6ff;border:1px solid #3b5a79}.btn:disabled{opacity:.5;cursor:wait}
-.status{padding:12px;border-radius:12px;background:#091727;border:1px solid var(--line);font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
-.scene{padding:13px 0;border-bottom:1px solid var(--line)}.scene b{color:var(--gold)}.scene small{display:block;color:var(--muted);margin-top:5px;line-height:1.7}.scene img{width:100%;display:block;border-radius:12px;margin-top:10px;border:1px solid #36516d}.notice{border-right:3px solid var(--gold);padding:10px 12px;background:#2a2418;border-radius:8px;color:#f8dfb0;font-size:12px;line-height:1.8}.foot{text-align:center;color:#8198b1;font-size:11px;margin-top:20px}
-@media(max-width:520px){.row{grid-template-columns:1fr}}
-</style></head><body><main>
-<header class="top"><div class="logo">🎬</div><div><h1>AZDDINE AI FILM STUDIO</h1><div class="sub">استوديو صناعة الأفلام بالذكاء الاصطناعي</div></div></header>
-<section class="card"><h2>🎞️ مشروع فيلم جديد</h2>
-<div class="hint">حلّل السكريبت، قسمه إلى مشاهد، ثم ولّد صورة لكل مشهد. توليد الصور يحتاج مزوداً خارجياً ومفتاح API في إعدادات Vercel.</div>
-<label>عنوان الفيلم</label><input id="title" maxlength="100" placeholder="مثلاً: سر القرية القديمة">
-<label>السكريبت</label><textarea id="script" placeholder="لصق هنا القصة أو السيناريو كامل..."></textarea>
-<label>وصف الشخصيات الثابت</label><textarea id="characters" style="min-height:76px" placeholder="مثلاً: آدم، شاب في الثلاثينات، شعر أسود قصير، معطف بني..."></textarea>
-<div class="row"><div><label>المدة</label><select id="duration"><option value="1" selected>دقيقة واحدة</option><option value="2">دقيقتان</option><option value="3">3 دقائق</option><option value="4">4 دقائق</option><option value="5">5 دقائق</option></select></div>
-<div><label>لغة الحوار</label><select id="language"><option value="ar-MA">الدارجة المغربية</option><option value="ar">العربية الفصحى</option><option value="en">English</option><option value="fr">Français</option></select></div></div>
-<div class="row"><div><label>الأسلوب البصري</label><select id="style"><option value="cinematic realistic">سينمائي واقعي</option><option value="3D animation">أنيميشن ثلاثي الأبعاد</option><option value="anime">أنمي</option><option value="documentary">وثائقي</option></select></div>
-<div><label>أبعاد الصور</label><select id="ratio"><option value="16:9">أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select></div></div>
-<div id="planInfo" class="notice" style="margin:10px 0"></div>
-<button class="btn" id="start">حلّل السكريبت وقسم المشاهد</button></section>
-<section class="card"><h2>📡 حالة المشروع</h2><div id="status" class="status">الخادم جاهز. دخل السكريبت لبدء التحليل.</div></section>
-<section class="card" id="lockBox">
-<h2>🔒 الدخول بكود</h2>
-<div class="hint">هاد المشروع خاص. دخل الكود ديال الدخول باش تخدم. الكود كيتسجل غير فالهاتف ديالك.</div>
-<div class="row"><div><label>كود الدخول</label><input id="accessCodeInput" type="password" autocomplete="off" placeholder="APP ACCESS CODE"></div><div><label>&nbsp;</label><button class="btn" id="accessCodeSave">دخول</button></div></div>
-<div id="lockStatus" class="status" style="margin-top:8px">مازال ما دخلتيش الكود.</div>
-</section>
-<section class="card"><h2>🎬 المشاهد والصور والفيديو</h2><button class="btn secondary" id="allImages" disabled>ولّد صور جميع المشاهد</button><div class="row"><div><label>مدة المقطع المتحرك</label><select id="clipDuration"><option value="3">3 ثواني</option><option value="4">4 ثواني</option><option value="5" selected>5 ثواني (الحد الأقصى الحالي)</option></select></div><div><label>تحريك جماعي</label><button class="btn secondary" id="allVideos" disabled>🎬 حرّك جميع الصور المتوفرة</button></div></div><div id="plan" class="notice" hidden style="margin:10px 0"></div><div id="scenes" class="hint" style="margin-top:12px">المشاهد غادي تبان هنا من بعد التحليل.</div></section>
-<section class="card" id="voiceStudio"><h2>🎙️ استوديو أصوات الشخصيات</h2>
-<div class="notice">اختار الصوت التجريبي المجاني من المتصفح، أو ElevenLabs بصوت احترافي. باش يبقى نفس الصوت للشخصية، استعمل نفس Voice ID ديالها في كل مرة. مفتاح ElevenLabs كيتحط غير في Vercel.</div>
-<div class="row"><div><label>مزود الصوت</label><select id="ttsProvider"><option value="browser">صوت المتصفح — مجاني وتجريبي</option><option value="elevenlabs">ElevenLabs — يحتاج API Key</option></select></div><div><label>اسم الشخصية</label><input id="speakerName" maxlength="60" placeholder="مثلاً: آدم"></div></div>
-<label>نص الحوار أو التعليق الصوتي</label><textarea id="voiceText" style="min-height:110px" placeholder="كتب هنا الكلام اللي غادي تقولو الشخصية..."></textarea>
-<div id="browserVoiceBox"><label>اختيار صوت المتصفح</label><select id="browserVoice"><option value="">الصوت الافتراضي حسب اللغة</option></select><div class="hint">الأصوات المتاحة كتختلف حسب الهاتف والمتصفح واللغة.</div></div>
-<div id="elevenBox" hidden><label>Voice ID ديال الشخصية في ElevenLabs</label><input id="elevenVoiceId" maxlength="120" value="pNInz6obpgDQGcFmaJgB" placeholder="دخل Voice ID من حسابك"><div class="hint">استعمل نفس Voice ID للشخصية في جميع المشاهد. المفتاح السري ما كيتكتبش هنا. الصوت الافتراضي Adam (pNInz6obpgDQGcFmaJgB) كيخدم فالحساب المجاني؛ أصوات المكتبة كتحتاج خطة مدفوعة.</div></div>
-<div class="row"><div><label>سرعة الكلام</label><select id="speechRate"><option value="0.85">بطيئة</option><option value="1" selected>عادية</option><option value="1.12">سريعة قليلاً</option></select></div><div><label>نبرة الصوت</label><select id="speechPitch"><option value="0.85">منخفضة</option><option value="1" selected>عادية</option><option value="1.15">مرتفعة قليلاً</option></select></div></div>
-<button class="btn" id="makeVoice">🔊 إنشاء وتشغيل الصوت</button><div id="voiceStatus" class="status" style="margin-top:10px">اختار المزود وكتب الحوار للبدء.</div><audio id="voicePlayer" controls style="display:none;width:100%;margin-top:10px"></audio><a id="voiceDownload" hidden style="display:inline-block;color:#f4bd58;margin-top:9px" download="azddine-dialogue.mp3">تحميل الصوت MP3</a>
-</section>
-<section class="card"><div class="hint" id="provider"></div><div class="notice">توليد الصور عبر Cloudflare Workers AI (مجاني بحد يومي) وPollinations كبديل. المفاتيح كتبقى فإعدادات Vercel فقط، ماشي فالصفحة. صورة المشهد الأول كتولي مرجع الشخصيات، وباقي المشاهد كتستعملها باش الوجه واللباس يبقاو هوما هوما. التحريك (فيديو 3-4 تواني) عبر Wan 2.2 على Hugging Face: مجاني بحد صغير فالنهار (2-4 كليبات)، كتتجدد غداً. الصوت والتركيب مراحل لاحقة.</div></section>
-<section class="card" id="filmEditor">
-<h2>🧩 المرحلة الخامسة: AZDDINE AI FILM EDITOR</h2>
-<div class="notice">المقاطع كتتجمع أوتوماتيكياً من المشاهد اللي حرّكتيها، مرتبة حسب رقم المشهد، وكتبان هنا بوحدها. زيد صوت الحوار والموسيقى إلا بغيت، ومن بعد صدّر الفيلم من الهاتف. التصدير كيتدار داخل المتصفح وكيطلع دائماً MP4 (H.264)؛ إلا حطيت صوت كيتزاد معاه كـAAC فنفس الملف. أول مرة كتصدّر بالصوت كيتحمّل حوالي 30 ميغا مرة وحدة، من بعد كيولي سريع.</div>
-<label>🎬 مقاطع الفيديو — كتتجمع أوتوماتيكياً (وتقدر تختار بيدك إلا بغيت)</label><input id="editClips" type="file" accept="video/*" multiple>
-<div class="row"><div><button class="btn secondary" id="autoClips" style="margin-top:8px">🔄 اجمع مقاطع المشاهد أوتوماتيكياً</button></div></div>
-<div id="clipList" class="status" style="margin-top:8px">مازال ما اخترتي حتى مقطع.</div>
-<div class="row"><div><label>🎙️ ملف الحوار / التعليق الصوتي</label><input id="editVoice" type="file" accept="audio/*"></div><div><label>🎵 الموسيقى الخلفية (اختياري)</label><input id="editMusic" type="file" accept="audio/*"></div></div>
-<div class="row"><div><label>مستوى صوت الحوار</label><input id="voiceVolume" type="range" min="0" max="1" step="0.05" value="1"></div><div><label>مستوى الموسيقى</label><input id="musicVolume" type="range" min="0" max="1" step="0.05" value="0.18"></div></div>
-<div class="row"><div><label>مدة كل مشهد (ثانية)</label><input id="sceneDuration" type="number" min="5" max="20" step="1" value="10"></div><div><label>حركة المقطع</label><select id="slowMotion"><option value="1">عادي</option><option value="0.8">0.8x بطيء</option></select></div></div><div id="runtimeInfo" class="hint" style="margin:6px 0 10px">المدة النهائية: —</div><div class="row"><div><label>جودة التصدير</label><select id="exportQuality"><option value="720">720p — أخف على الهاتف</option><option value="1080" selected>1080p — يحتاج ذاكرة أكثر</option></select></div><div><label>شكل الفيديو</label><select id="exportRatio"><option value="9:16" selected>عمودي 9:16 — تيك توك / ريلز / شورتس</option><option value="16:9">أفقي 16:9</option></select></div></div>
-<canvas id="editCanvas" width="1280" height="720" style="width:100%;background:#02070d;border-radius:12px;margin-top:12px"></canvas>
-<div id="editorStatus" class="status" style="margin-top:10px">اختار مقاطع الفيديو باش تبدا عملية المونتاج.</div>
-<button class="btn" id="exportFilm" disabled>🚀 ركّب الفيلم وصدّرو</button>
-<a id="filmDownload" hidden class="btn secondary" style="display:block;text-align:center;text-decoration:none" download="AZDDINE-AI-FILM.mp4">⬇️ تحميل الفيلم النهائي</a>
-</section>
+:root{--bg:#0a1220;--panel:#132238;--panel2:#0f1b2d;--line:#263e5c;--txt:#eef5ff;--muted:#9db3cb;--gold:#f5c05a;--green:#3ddc97;--red:#ff6b6b;--blue:#5aa9f5}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:radial-gradient(circle at 85% -10%,#1b3a5e 0,transparent 42%),var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.55}
+main{max-width:920px;margin:0 auto;padding:14px 12px 90px}
+h1{font-size:19px;margin:0}
+h2{font-size:16px;margin:0 0 8px}
+h3{font-size:14px;margin:0 0 6px}
+.top{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:12px}
+.brand{display:flex;align-items:center;gap:9px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);box-shadow:0 0 10px currentColor}
+.dot.ok{background:var(--green);color:var(--green)}
+.dot.bad{background:var(--red);color:var(--red)}
+.ver{font-size:11px;color:var(--muted)}
+.tabs{display:flex;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:14px;position:sticky;top:8px;z-index:20;backdrop-filter:blur(8px)}
+.tabs button{flex:1;background:transparent;border:0;color:var(--muted);font:inherit;font-size:13px;padding:9px 4px;border-radius:10px;cursor:pointer}
+.tabs button.on{background:var(--panel);color:var(--txt);box-shadow:inset 0 0 0 1px var(--line)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
+input,textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:11px;padding:11px 12px;font:inherit;font-size:14px}
+textarea{min-height:110px;resize:vertical}
+button.primary,button.ghost{font:inherit;font-size:14px;border-radius:12px;padding:12px 16px;border:1px solid var(--line);cursor:pointer}
+button.primary{background:linear-gradient(180deg,#f7c96a,#e0a63a);color:#1b1408;border:0;font-weight:700;width:100%}
+button.primary:disabled{opacity:.5}
+button.ghost{background:var(--panel2);color:var(--txt)}
+button.mini{font:inherit;font-size:12px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);cursor:pointer}
+button.mini:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 0;min-width:130px}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+.err{font-size:12px;color:var(--red);margin:6px 0 0;white-space:pre-wrap}
+.ok{color:var(--green)}
+.scene{border:1px solid var(--line);border-radius:14px;padding:11px;margin-bottom:10px;background:var(--panel2)}
+.scene .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px}
+.scene .no{font-weight:700;font-size:13px;color:var(--gold)}
+.badge{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.badge.done{color:var(--green);border-color:#2b6b52}
+.badge.run{color:var(--blue);border-color:#2b4f75}
+.badge.bad{color:var(--red);border-color:#6b2b2b}
+.thumb{width:100%;aspect-ratio:16/9;border-radius:10px;background:#081120;object-fit:cover;display:block;border:1px solid var(--line)}
+.dlg{font-size:12px;color:var(--gold);margin:7px 0 0}
+.meta{font-size:11px;color:var(--muted);margin:6px 0 0;word-break:break-word}
+video.preview{width:100%;border-radius:10px;margin-top:8px;background:#000}
+.film{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.film:last-child{border-bottom:0}
+.prog{height:7px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:10px 0 0}
+.prog>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5aa9f5,#3ddc97);transition:width .3s}
+.log{font-size:11px;color:var(--muted);max-height:120px;overflow:auto;white-space:pre-wrap;margin-top:8px;font-family:ui-monospace,monospace}
+.hide{display:none!important}
+.gate{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;align-items:center;justify-content:center;padding:20px}
+.gate .card{max-width:380px;width:100%}
+.pill{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+</style>
+</head>
+<body>
+<div id="gate" class="gate hide">
+  <div class="card">
+    <h2>كود الدخول</h2>
+    <p class="hint">هاد الاستوديو محمي. دخل الكود اللي عندك.</p>
+    <input id="gateCode" type="text" inputmode="numeric" placeholder="الكود">
+    <button class="primary" id="gateGo" style="margin-top:12px">دخول</button>
+    <p class="err" id="gateErr"></p>
+  </div>
+</div>
 
-<div class="foot">AZDDINE AI FILM STUDIO · Mobile Cloud Web App</div></main>
-<script>
-const $=id=>document.getElementById(id);
-let currentScenes=[], refImage=null, refScene=null;
-let filmSeed=0;
-const charRefs=new Map();
-const generatedImages=new Map();
-let currentVoiceUrl=null;
-function apiErrorMessage(d){let m=d&&d.detail;if(Array.isArray(m))m=m.map(x=>(x&&(x.msg||x.message))||"").filter(Boolean).join(" / ");if(m&&typeof m==="object")m=m.msg||m.message||"";m=(m==null?"":String(m)).trim();if(!m)return "وقع خطأ في الخادم.";const len=m.match(/at most (\d+) characters/i);if(len)return "النص اللي مشا للخدمة طويل بزاف (الحد "+len[1]+" حرف). قصّر الوصف وعاود.";if(/at least|too short/i.test(m))return "النص قصير بزاف على الخدمة. زيد شوية تفاصيل وعاود.";if(/field required|missing/i.test(m))return "خاص تكمل الخانات الضرورية قبل التوليد.";if(/valid string|string_type/i.test(m))return "الخانة خاصها تكون نص. راجع الوصف وعاود.";return m;}
-try{filmSeed=+(localStorage.getItem("azddine_film_seed")||0)||0;}catch(_){filmSeed=0;}
-try{const fr=localStorage.getItem("azddine_film_ref");if(fr){refImage=fr;refScene=-1;}}catch(_){}
-try{const cr=JSON.parse(localStorage.getItem("azddine_char_refs")||"{}");Object.keys(cr||{}).forEach(k=>{if(cr[k])charRefs.set(k,cr[k]);});}catch(_){}
-let accessCode="";
-try{accessCode=localStorage.getItem("azddine_access_code")||"";}catch(_){accessCode="";}
-function codeHeaders(extra){const h={"Content-Type":"application/json",...(extra||{})};if(accessCode)h["X-App-Code"]=accessCode;return h;}
-async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:codeHeaders(options.headers)});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(r.status===401){$("lockBox").hidden=false;$("lockStatus").textContent="الكود ماشي صحيح ولا مازال ما دخلتيه. دخلو باش تكمل.";}if(!r.ok)throw new Error(apiErrorMessage(d));return d;}
+<main>
+  <div class="top">
+    <div class="brand">
+      <span class="dot" id="dot"></span>
+      <div>
+        <h1>AZDDINE AI FILM STUDIO</h1>
+        <div class="ver">نسخة <span id="ver">3.0.0</span> · استوديو إنتاج أفلام</div>
+      </div>
+    </div>
+    <button class="mini" id="diagBtn">فحص</button>
+  </div>
 
-const DAILY_CLIP_QUOTA=6;
-function updatePlanInfo(job){
-  const el=$("planInfo");if(!el)return;
-  const mins=+(($("duration")||{}).value||1);
-  const per=Math.max(5,Math.min(20,+(($("sceneDuration")||{}).value||10)));
-  const scenes=Math.ceil(mins*60/per);
-  const clips=scenes;
-  const ok=clips<=DAILY_CLIP_QUOTA;
-  el.innerHTML="";
-  const line1=document.createElement("div");
-  line1.textContent=`المدة ${mins} دقيقة = ${scenes} مشهد × ${per} ثانية تقريباً، وكيتسناو ${clips} مقطع حركة حقيقي.`;
-  const line2=document.createElement("div");
-  line2.style.cssText="margin-top:6px;font-weight:800;color:"+(ok?"#7ee787":"#ff9b9b");
-  line2.textContent=ok
-    ? `المجاني فاليوم كيكفي (حوالي ${DAILY_CLIP_QUOTA} مقاطع).`
-    : `تحذير: المجاني فاليوم كيدير حوالي ${DAILY_CLIP_QUOTA} مقاطع فقط. ${clips} مقاطع كتحتاج أكثر، يعني الفيلم غادي يوقف فالوسط. قصّر المدة ولا قسّم الفيلم على يومين.`;
-  el.append(line1,line2);
-  if(job&&job.scenes&&job.scenes.length){
-    const real=job.scenes.length;
-    const realSecs=job.scenes.reduce((a,x)=>a+(+x.seconds||0),0);
-    const line3=document.createElement("div");
-    line3.style.cssText="margin-top:6px;font-weight:800;color:"+(real<=DAILY_CLIP_QUOTA?"#7ee787":"#ff9b9b");
-    line3.textContent=`السكريبت تقسم لـ ${real} مشهد (${realSecs} ثانية). كتحتاج ${real} مقطع حركة حقيقي.`+
-      (real<=DAILY_CLIP_QUOTA?"":" أكثر من المجاني فاليوم — غادي يوقف فالوسط، قصّر السكريبت ولا قسّمو على يومين.");
-    el.append(line3);
-    if(realSecs>mins*60+5){
-      const line4=document.createElement("div");
-      line4.style.cssText="margin-top:4px;color:#ffd28a";
-      line4.textContent=`المدة اللي ختاريتي ${mins} دقيقة، ولكن السكريبت كيدير ${Math.round(realSecs/60*10)/10} دقيقة. قصّر السكريبت ولا زيد المدة.`;
-      el.append(line4);
-    }
-  }
-}
-function refreshLock(){
-  const box=$("lockBox");
-  if(!box)return;
-  box.hidden=!!accessCode;
-  if(accessCode)$("lockStatus").textContent="داخل بالكود ✅";
-}
-$("accessCodeSave").onclick=async()=>{
-  const v=($("accessCodeInput").value||"").trim();
-  if(!v){$("lockStatus").textContent="كتب الكود الأول.";return;}
-  accessCode=v;
-  try{localStorage.setItem("azddine_access_code",v);}catch(_){}
-  try{
-    const r=await fetch("/api/health?t="+Date.now(),{cache:"no-store",headers:codeHeaders()});
-    const d=await r.json().catch(()=>({}));
-    if(r.status===401){accessCode="";try{localStorage.removeItem("azddine_access_code");}catch(_){}$("lockStatus").textContent="الكود ماشي صحيح. عاود جرب.";return;}
-    if(r.status===503){$("lockStatus").textContent=(d&&d.detail)||"الموقع مقفل مؤقتاً.";accessCode="";return;}
-    $("lockBox").hidden=true;
-    $("lockStatus").textContent="داخل بالكود ✅";
-    $("status").textContent="داخل بالكود. دابا تقدر تحلل السكريبت وتولّد الصور.";
-  }catch(e){$("lockStatus").textContent="تعذر التحقق من الكود: "+e.message;}
-};
-refreshLock();
+  <div class="tabs">
+    <button data-tab="new" class="on">فيلم جديد</button>
+    <button data-tab="shots">المشاهد</button>
+    <button data-tab="edit">التجميع</button>
+    <button data-tab="lib">المكتبة</button>
+  </div>
 
-function setReference(num,b64){
-  refImage=b64;refScene=num;
-  document.querySelectorAll(".refbadge").forEach(el=>el.remove());
-  const box=$("scene-"+num);
-  if(box){const badge=document.createElement("div");badge.className="refbadge hint";
-    badge.style.cssText="margin-top:8px;color:#7ee787;font-weight:800";
-    badge.textContent="✅ هاد الصورة هي مرجع الشخصيات — باقي المشاهد غادي تستعملها";
-    box.prepend(badge);}
-  $("status").textContent="مرجع الشخصيات تحدّد من المشهد "+num+". دابا ولّد باقي المشاهد وغادي يبقاو بنفس الوجه واللباس.";
-}
+  <!-- ===================== NEW ===================== -->
+  <section id="tab-new">
+    <div class="card">
+      <h2>قصة جديدة</h2>
+      <p class="hint">كتب القصة، اختار اللغة والمدة، والاستوديو كيدير الباقي: مشاهد، صور، حركة، صوت، سنّ، ترجمة، وفيلم كامل.</p>
+      <label>القصة</label>
+      <textarea id="story" placeholder="مثال: قرد صغير كيلقى تلفون فالسوق، وكيحاول يرجعو لصاحبو، وفي الطريق كيتعلم حاجة على الأمانة..."></textarea>
+      <div class="row">
+        <div>
+          <label>اللغة</label>
+          <select id="lang">
+            <option value="ar-MA">الدارجة المغربية</option>
+            <option value="ar">العربية الفصحى</option>
+            <option value="fr">الفرنسية</option>
+            <option value="en">الإنجليزية</option>
+          </select>
+        </div>
+        <div>
+          <label>النوع</label>
+          <select id="genre">
+            <option>كوميديا</option><option>دراما</option><option>أكشن</option><option>تشويق</option><option>عائلي</option><option>وثائقي</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>المدة (ثانية)</label>
+          <select id="dur">
+            <option value="60">دقيقة واحدة (60 ثانية)</option>
+            <option value="120" selected>دقيقتان (120 ثانية)</option>
+            <option value="180">3 دقايق</option>
+            <option value="300">5 دقايق</option>
+          </select>
+        </div>
+        <div>
+          <label>صيغة الصورة</label>
+          <select id="ratio"><option value="16:9" selected>أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select>
+        </div>
+      </div>
+      <button class="primary" id="makeScript" style="margin-top:14px">1 · حوّل القصة لمشاهد</button>
+      <p class="err" id="newErr"></p>
+    </div>
+    <div class="card hide" id="scriptCard">
+      <h2 id="filmTitle">—</h2>
+      <p class="hint" id="filmLog"></p>
+      <div class="prog"><i id="progBar"></i></div>
+      <p class="hint" id="progTxt">جاهز.</p>
+      <button class="primary" id="runAll" style="margin-top:12px">2 · أنتج الفيلم كامل</button>
+      <p class="hint">الإنتاج كيمشي مشهد بمشهد. إلى خلص الكريدي المجاني، الاستوديو كيوقف ويقول ليك، وكيكمّل منين يرجع.</p>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
 
-function addRefButton(num,b64,out){
-  if(refScene===num||out.querySelector(".makeref"))return;
-  const btn=document.createElement("button");btn.className="btn secondary makeref";
-  btn.textContent="استعمل هاد الصورة كمرجع للشخصيات";
-  btn.onclick=()=>{setReference(num,b64);out.querySelectorAll(".makeref").forEach(e=>e.remove());};
-  out.append(btn);
-}
+  <!-- ===================== SHOTS ===================== -->
+  <section id="tab-shots" class="hide">
+    <div class="card">
+      <div class="row" style="align-items:center">
+        <h2 style="margin:0;flex:2">المشاهد <span class="pill" id="shotCount">0</span></h2>
+        <button class="mini" id="addScene">+ مشهد</button>
+        <button class="mini" id="rerunAll">عاود الإنتاج</button>
+      </div>
+      <p class="hint">كل مشهد: صورة البداية ← حركة حقيقية ← صوت ← سنّ. تقدر تعاود أي مشهد بوحدو.</p>
+    </div>
+    <div id="scenes"></div>
+  </section>
 
-function showScene(s){
-  const box=document.createElement("div");box.className="scene";box.id="scene-"+s.number;
-  const h=document.createElement("b");h.textContent=`المشهد ${s.number} — ${s.seconds} ثانية`;
-  const act=document.createElement("div");act.textContent=(s.action||s.summary||"");
-  const who=document.createElement("small");who.textContent="فهاد المشهد: "+((s.characters&&s.characters.length)?s.characters.join("، "):"بلا حوار");
-  const dlg=document.createElement("small");dlg.style.color="#f4bd58";dlg.textContent=s.dialogue?("الحوار (كيمشي غير للصوت): "+s.dialogue):"الحوار: ما كاينش فهاد المشهد";
-  const b=document.createElement("button");b.className="btn secondary";b.textContent="ولّد صورة هذا المشهد";
-  const out=document.createElement("div");out.className="hint";out.style.marginTop="8px";
-  b.onclick=()=>generateImage(s,b,out);
-  box.append(h,act,who,dlg,b,out);$("scenes").append(box);
-}
+  <!-- ===================== EDIT ===================== -->
+  <section id="tab-edit" class="hide">
+    <div class="card">
+      <h2>التجميع</h2>
+      <p class="hint">الاستوديو كيركّب المقاطع بالترتيب، كيزيد الترجمة العربية/الفرنسية/الإنجليزية، وكيصدّر MP4 كيتقرا فالتيليفون.</p>
+      <label>الترجمة</label>
+      <select id="subsMode">
+        <option value="dialogue" selected>ترجمة الحوار (من السيناريو، حرفية)</option>
+        <option value="none">بلا ترجمة</option>
+      </select>
+      <div class="prog"><i id="renderBar"></i></div>
+      <p class="hint" id="renderTxt">—</p>
+      <button class="primary" id="renderBtn" style="margin-top:10px">3 · صدّر الفيلم (MP4)</button>
+      <video id="filmPreview" class="preview hide" controls playsinline></video>
+      <a id="dlLink" class="primary hide" style="display:block;text-align:center;text-decoration:none;margin-top:10px" download>تحميل الفيلم</a>
+      <div class="log" id="renderLog"></div>
+    </div>
+    <div class="card">
+      <h3>مدة كل مشهد</h3>
+      <div id="durations" class="hint">—</div>
+    </div>
+  </section>
 
-function characterKeysFromScene(s){
-  const out=[];
-  const dlg=String((s&&s.dialogue)||"");
-  const re=/\*([^*:\n]{1,30}):\*/g;let m;
-  while((m=re.exec(dlg))){const n=m[1].trim();if(n&&out.indexOf(n)<0)out.push(n);}
-  if(out.length)return out;
-  const raw=String($("characters").value||"").split(/[\n,،;]+/).map(x=>x.split(":")[0].trim()).filter(Boolean);
-  return raw.length?raw.slice(0,1):["الشخصية الرئيسية"];
-}
-async function generateImage(s,b,out){
-  b.disabled=true;b.textContent="جاري توليد الصورة...";
-  const sceneChars=(s.characters&&s.characters.length?s.characters:characterKeysFromScene(s)).map(c=>String(c).trim()).filter(Boolean);
-  let useRef="";
-  for(const c of sceneChars){if(charRefs.has(c)){useRef=charRefs.get(c);break;}}
-  if(!useRef&&refImage&&refScene!==s.number)useRef=refImage;
-  const seed=filmSeed||Math.floor(Math.random()*2000000000);
-  try{
-    const d=await api("/api/images",{method:"POST",body:JSON.stringify({prompt:s.visual_prompt,characters:$("characters").value,style:$("style").value,aspect_ratio:$("ratio").value,scene_number:s.number,reference_image:useRef,seed:seed})});
-    out.innerHTML="";
-    const img=document.createElement("img");img.src="data:"+d.content_type+";base64,"+d.image_base64;img.alt="صورة المشهد "+s.number;
-    const a=document.createElement("a");a.href=img.src;a.download=`azddine-scene-${s.number}.jpg`;a.textContent="تحميل الصورة للهاتف";a.style.cssText="display:inline-block;color:#f4bd58;margin-top:9px";
-    const meta=document.createElement("div");meta.className="hint";meta.style.cssText="margin-top:6px;color:#8198b1";
-    const refChar=sceneChars.find(c=>charRefs.has(c));
-    meta.textContent=(d.provider==="cloudflare"?"Cloudflare":"Pollinations")+(d.used_reference?(" · بمرجع "+(refChar||"الشخصيات")):" · بلا مرجع")+(" · seed "+seed);
-    generatedImages.set(s.number,d.image_base64); $("allVideos").disabled=false;
-    sceneChars.forEach(c=>{if(!charRefs.has(c))charRefs.set(c,d.image_base64);});
-    try{
-      const obj={};charRefs.forEach((v,k)=>{obj[k]=v;});
-      localStorage.setItem("azddine_char_refs",JSON.stringify(obj));
-      if(!localStorage.getItem("azddine_film_ref"))localStorage.setItem("azddine_film_ref",d.image_base64);
-    }catch(_){}
-    const animBtn=document.createElement("button");animBtn.className="btn secondary";animBtn.textContent="🎬 حرّك هاد الصورة (حتى 5 ثواني)";animBtn.style.marginTop="10px";
-    const animOut=document.createElement("div");animOut.className="hint";animOut.style.marginTop="8px";
-    animBtn.onclick=()=>animateScene(s.number,d.image_base64,animBtn,animOut);
-    out.append(img,a,meta,animBtn,animOut);
-    b.textContent="عاود توليد الصورة";
-    if(!refImage||refScene===s.number){setReference(s.number,d.image_base64);}
-    else{addRefButton(s.number,d.image_base64,out);}
-  }catch(e){out.textContent="تعذر التوليد: "+e.message;b.textContent="حاول مرة أخرى";}
-  finally{b.disabled=false;}
-}
-
-// خزن المقاطع فالهاتف (IndexedDB) باش المحرر يجمعهم بوحدو من بعد
-const CLIP_DB="azddine_studio_clips";
-function clipDB(){return new Promise((res,rej)=>{try{const r=indexedDB.open(CLIP_DB,1);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains("clips"))db.createObjectStore("clips",{keyPath:"num"});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
-function toBuffer(blob){
-  return new Promise((res,rej)=>{
-    try{if(blob instanceof ArrayBuffer)return res(blob);
-      if(blob.arrayBuffer)return blob.arrayBuffer().then(res,rej);
-      const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error);fr.readAsArrayBuffer(blob);
-    }catch(e){rej(e);}
-  });
-}
-async function saveClip(num,blob,type){
-  try{const db=await clipDB();const t=type||(blob&&blob.type)||"video/mp4";const data=await toBuffer(blob);if(!data||!data.byteLength)return;
-    await new Promise((res,rej)=>{const tx=db.transaction("clips","readwrite");tx.objectStore("clips").put({num:+num,data:data,type:t,ts:Date.now()});tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});
-  }catch(_){}
-}
-async function listClips(){
-  try{const db=await clipDB();const rows=await new Promise((res,rej)=>{const tx=db.transaction("clips","readonly");const q=tx.objectStore("clips").getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error);});
-    const out=[];
-    for(const r of rows){const data=r.data||(r.blob?await toBuffer(r.blob):null);if(!data||!data.byteLength)continue;out.push({num:+r.num,type:r.type||"video/mp4",blob:new Blob([data],{type:r.type||"video/mp4"})});}
-    return out;
-  }catch(_){return [];}
-}
-const PENDING_KEY="azddine_pending_clips";
-function pendingClips(){try{return JSON.parse(localStorage.getItem(PENDING_KEY)||"{}")}catch(_){return {}}}
-function savePending(o){try{localStorage.setItem(PENDING_KEY,JSON.stringify(o))}catch(_){}}
-function rememberClip(num,eventId){const p=pendingClips();p[num]=eventId;savePending(p)}
-function forgetClip(num){const p=pendingClips();delete p[num];savePending(p)}
-
-function mediaUrl(u){
-  if(!u||!u.startsWith("/api/"))return u;
-  if(!accessCode)return u;
-  return u+(u.indexOf("?")<0?"?":"&")+"code="+encodeURIComponent(accessCode);
-}
-async function fetchClipBytes(src,tries){
-  let lastErr=null;
-  for(let i=0;i<(tries||3);i++){
-    try{
-      const r=await fetch(mediaUrl(src),{cache:"no-store",headers:codeHeaders({})});
-      if(!r.ok)throw new Error("HTTP "+r.status);
-      const b=await r.blob();
-      if(!b||b.size<1000)throw new Error("ملف فارغ");
-      return b;
-    }catch(e){lastErr=e;await new Promise(r=>setTimeout(r,1500*(i+1)));}
-  }
-  throw lastErr||new Error("تعذر تحميل المقطع");
-}
-async function clipPlayer(holder,num,src){
-  holder.innerHTML="";
-  const loading=document.createElement("div");loading.className="hint";loading.style.marginTop="8px";
-  loading.textContent="كنحمّل المقطع باش يتلعب من الهاتف بلا نت...";
-  holder.append(loading);
-  try{
-    const blob=await fetchClipBytes(src,3);
-    saveClip(num,blob,blob.type||"video/mp4");
-    const url=URL.createObjectURL(blob);
-    holder.innerHTML="";
-    const v=document.createElement("video");v.src=url;v.controls=true;v.playsInline=true;v.preload="metadata";v.style.cssText="width:100%;border-radius:12px;margin-top:10px";
-    const dl=document.createElement("a");dl.href=url;dl.download="scene-"+num+".mp4";dl.textContent="⬇️ تحميل الفيديو (scene-"+num+".mp4)";dl.style.cssText="display:inline-block;color:#f4bd58;margin-top:8px";
-    holder.append(v,dl);
-    v.load();
-    v.play().catch(()=>{});
-  }catch(e){
-    holder.innerHTML="";
-    const msg=document.createElement("div");msg.className="hint";msg.style.cssText="margin-top:8px;color:#ff9b9b";
-    msg.textContent="المقطع تصاوب ولكن ما قدرناش نحمّلوه فالهاتف ("+e.message+"). ما تسجلش، عاود جرّب.";
-    const retry=document.createElement("button");retry.className="btn secondary";retry.textContent="عاود التحميل";retry.style.marginTop="8px";
-    retry.onclick=()=>clipPlayer(holder,num,src);
-    holder.append(msg,retry);
-  }
-}
-
-async function pollClip(num,eventId,holder,btn){
-  for(let tries=1;tries<=90;tries++){
-    await new Promise(r=>setTimeout(r,5000));
-    let r;
-    try{r=await api("/api/video/status?event_id="+encodeURIComponent(eventId)+"&wait_seconds=20");}
-    catch(_){holder.textContent="مازال كيتحرك... (محاولة "+tries+")";continue;}
-    if(r.state==="done"){
-      const src=r.file_url||(r.video_base64?("data:"+(r.content_type||"video/mp4")+";base64,"+r.video_base64):r.video_url);
-      clipPlayer(holder,num,src);forgetClip(num);
-      if(btn){btn.textContent="🎬 عاود التحريك";btn.disabled=false;}
-      return true;
-    }
-    if(r.state==="error"){forgetClip(num);throw new Error(r.message||"تعذر التحريك.");}
-    holder.textContent=(r.message||"مازال كيتحرك...")+" ("+tries+")";
-  }
-  holder.textContent="مازال ما سالاش. العملية محفوظة فالهاتف: عاود فتح الصفحة وغادي نكملو نتتبعوها بلا ما نصرفو حصة جديدة.";
-  if(btn)btn.disabled=false;
-  return false;
-}
-
-async function resumePendingClips(){
-  const p=pendingClips();
-  for(const num of Object.keys(p)){
-    const holder=document.createElement("div");holder.className="hint";holder.style.marginTop="8px";
-    holder.textContent="كنكمل نتتبع الكليب ديال المشهد "+num+" اللي بدا قبل...";
-    const box=$("scene-"+num);if(box){box.append(holder);}else{$("scenes").append(holder);}
-    pollClip(+num,p[num],holder,null).catch(()=>{});
-  }
-}
-
-async function animateScene(num,b64,btn,holder){
-  btn.disabled=true;btn.textContent="جاري التحريك... قد يستغرق بضع دقائق";
-  try{
-    const st=await api("/api/video/start",{method:"POST",body:JSON.stringify({
-      image_base64:b64,prompt:"natural cinematic motion, realistic subtle character movement, cloth and environment moving naturally, smooth camera dolly-in, preserve character identity and clothing",
-      scene_number:num,duration_seconds:+$("clipDuration").value
-    })});
-    if(st&&st.event_id)rememberClip(num,st.event_id);
-    holder.textContent=st.message||"التحريك بدا...";
-    await pollClip(num,st.event_id,holder,btn);
-  }catch(e){holder.textContent="تعذر التحريك: "+e.message;btn.textContent="🎬 عاود التحريك";btn.disabled=false;return false;}
-}
-$("start").onclick=async()=>{
-  const script=$("script").value.trim();
-  if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
-  const b=$("start");b.disabled=true;b.textContent="جاري التحليل...";
-  refImage=null;refScene=null;generatedImages.clear();charRefs.clear();
-  filmSeed=Math.floor(Math.random()*2000000000);try{localStorage.setItem("azddine_film_seed",String(filmSeed));localStorage.removeItem("azddine_film_ref");localStorage.removeItem("azddine_char_refs");}catch(_){}
-  charRefs.clear();
-  $("allVideos").disabled=true;
-  try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:+$("duration").value,language:$("language").value,visual_style:$("style").value})});
-    currentScenes=j.scenes;
-    $("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;
-    $("scenes").innerHTML="";j.scenes.forEach(showScene);$("allImages").disabled=false;
-    try{localStorage.setItem("azddine_scene_dialogue",JSON.stringify(j.scenes.map(s=>({n:s.number,d:s.dialogue||""}))));}catch(_){}
-    updatePlanInfo(j);
-    if(j.plan){$("plan").textContent=`الخطة: ${j.plan.scene_count} مشاهد × حتى ${j.plan.clip_cap_seconds} ثواني = حوالي ${j.plan.planned_seconds} ثانية (${(j.plan.planned_seconds/60).toFixed(1)} دقيقة). ${j.plan.note}`;$("plan").hidden=false;}
-    resumePendingClips();
-  }catch(e){$("status").textContent="خطأ: "+e.message;}
-  finally{b.disabled=false;b.textContent="حلّل السكريبت وقسم المشاهد";}
-};
-
-$("allImages").onclick=async()=>{
-  const b=$("allImages");b.disabled=true;
-  for(let i=0;i<currentScenes.length;i++){
-    const s=currentScenes[i],box=$("scene-"+s.number),btn=box?.querySelector("button"),out=box?.querySelector(".hint");
-    if(btn&&out&&!box.querySelector("img"))await generateImage(s,btn,out);
-    $("status").textContent=`توليد الصور: ${i+1} من ${currentScenes.length}`;
-  }
-  $("status").textContent="سالات محاولة توليد الصور. شوف المشاهد وأعد محاولة أي صورة فشلات.";
-  b.disabled=false;
-};
-
-$("allVideos").onclick=async()=>{
-  const b=$("allVideos");b.disabled=true;
-  const available=currentScenes.filter(s=>generatedImages.has(s.number));
-  if(!available.length){$("status").textContent="ولّد الصور أولاً باش نقدروا نحركوها.";b.disabled=false;return;}
-  let done=0,failed=0;
-  for(const s of available){
-    const box=$("scene-"+s.number);
-    const buttons=box?Array.from(box.querySelectorAll("button")):[];
-    const animBtn=buttons.find(x=>x.textContent.includes("حرّك هاد الصورة")||x.textContent.includes("عاود التحريك"));
-    const holder=animBtn?.nextElementSibling;
-    if(!animBtn||!holder){failed++;continue;}
-    $("status").textContent=`تحريك المشهد ${s.number} — ${done+failed+1} من ${available.length}. خليه مفتوح حتى يكمل.`;
-    const ok=await animateScene(s.number,generatedImages.get(s.number),animBtn,holder);
-    if(ok)done++;else failed++;
-  }
-  $("status").textContent=`سالات العملية: ${done} مشاهد نجحات و${failed} ما تكملوش.`;
-  b.disabled=generatedImages.size===0;
-};
-
-
-// ---------- Voice studio: browser fallback + optional ElevenLabs ----------
-const ttsProvider=$("ttsProvider"), browserVoiceBox=$("browserVoiceBox"), elevenBox=$("elevenBox");
-function refreshBrowserVoices(){
-  const sel=$("browserVoice"), old=sel.value;
-  if(!window.speechSynthesis){sel.innerHTML='<option value="">غير مدعوم في هذا المتصفح</option>';return;}
-  const lang=$("language").value||"ar";
-  const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()));
-  sel.innerHTML='<option value="">الصوت الافتراضي حسب اللغة</option>';
-  voices.forEach((v)=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' — '+v.lang;sel.append(o);});
-  if([...sel.options].some(o=>o.value===old))sel.value=old;
-}
-if(window.speechSynthesis){refreshBrowserVoices();window.speechSynthesis.onvoiceschanged=refreshBrowserVoices;}
-$("language").addEventListener("change",refreshBrowserVoices);
-ttsProvider.addEventListener("change",()=>{browserVoiceBox.hidden=ttsProvider.value!=="browser";elevenBox.hidden=ttsProvider.value!=="elevenlabs";$("voicePlayer").style.display="none";$("voiceDownload").hidden=true;});
-$("makeVoice").onclick=async()=>{
-  const text=$("voiceText").value.trim(), status=$("voiceStatus"), btn=$("makeVoice");
-  if(!text){status.textContent="كتب الحوار أو التعليق الصوتي أولاً.";return;}
-  btn.disabled=true;status.textContent="جاري تجهيز الصوت...";
-  try{
-    if(ttsProvider.value==="browser"){
-      if(!window.speechSynthesis)throw new Error("هاد المتصفح ما كيدعمش تحويل النص إلى كلام. جرّب Chrome.");
-      window.speechSynthesis.cancel();
-      const u=new SpeechSynthesisUtterance(text);u.lang=$("language").value||"ar";u.rate=+$('speechRate').value;u.pitch=+$('speechPitch').value;
-      const chosen=$("browserVoice").value;const v=window.speechSynthesis.getVoices().find(x=>x.name===chosen);if(v)u.voice=v;
-      u.onstart=()=>status.textContent="الصوت التجريبي كيتشغل دابا. هاد الوضع ما كينشئش ملف MP3.";
-      u.onend=()=>{status.textContent="سال التشغيل. للصوت القابل للتحميل استعمل ElevenLabs مع API Key.";btn.disabled=false;};
-      u.onerror=()=>{status.textContent="وقع مشكل في تشغيل الصوت. جرب صوتاً آخر أو Chrome.";btn.disabled=false;};
-      window.speechSynthesis.speak(u);return;
-    }
-    const voiceId=$("elevenVoiceId").value.trim();if(!voiceId)throw new Error("دخل Voice ID ديال الشخصية من ElevenLabs.");
-    const d=await api("/api/tts/elevenlabs",{method:"POST",body:JSON.stringify({text,voice_id:voiceId,language:$('language').value,rate:+$('speechRate').value})});
-    const raw=atob(d.audio_base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-    const blob=new Blob([bytes],{type:"audio/mpeg"});if(currentVoiceUrl)URL.revokeObjectURL(currentVoiceUrl);currentVoiceUrl=URL.createObjectURL(blob);
-    const player=$("voicePlayer");player.src=currentVoiceUrl;player.style.display="block";player.load();
-    const dl=$("voiceDownload");dl.href=currentVoiceUrl;dl.hidden=false;dl.download=`${($("speakerName").value||"character").replace(/[^a-z0-9_-]/gi,"_")}-dialogue.mp3`;
-    status.textContent="الصوت الاحترافي واجد. تقدر تسمعو أو تحمل ملف MP3.";await player.play().catch(()=>{});
-  }catch(e){status.textContent="تعذر إنشاء الصوت: "+e.message;}finally{btn.disabled=false;}
-};
-
-// ---------- Browser film editor: local clips + optional dialogue/music ----------
-const clipInput=$("editClips"), clipList=$("clipList"), editorStatus=$("editorStatus"), exportBtn=$("exportFilm");
-let editorFiles=[], editorOutputUrl=null, editorSource="";
-const sceneSeconds={};
-function sceneNoOf(name){const m=(name||"").match(/(\d{1,3})/);return m?+m[1]:9999;}
-function setEditorEntries(entries,label){
-  editorFiles=entries.slice().sort((a,b)=>sceneNoOf(a.name)-sceneNoOf(b.name)||(a.name||"").localeCompare(b.name||""));
-  editorFiles.forEach(e=>{if(!(e.name in sceneSeconds))sceneSeconds[e.name]=+($("sceneDuration").value||10);});
-  renderClipRows();
-  exportBtn.disabled=!editorFiles.length;
-  if(editorFiles.length&&label)editorStatus.textContent=label;
-}
-function sceneTotalSeconds(){return editorFiles.reduce((t,f)=>t+(+sceneSeconds[f.name]||10),0);}
-function updateRuntime(){
-  const n=editorFiles.length,total=sceneTotalSeconds();
-  const el=$("runtimeInfo");
-  if(!el)return;
-  el.textContent=n?`المدة النهائية: ${total} ثانية (${(total/60).toFixed(1)} دقيقة) — ${n} مشاهد.`:"المدة النهائية: —";
-}
-function renderClipRows(){
-  clipList.innerHTML="";
-  editorFiles.forEach((f,i)=>{
-    const row=document.createElement("div");row.style.cssText="display:flex;gap:8px;align-items:center;margin:4px 0";
-    const name=document.createElement("span");name.style.cssText="flex:1;font-size:12px";name.textContent=`${i+1}. ${f.name} (${(f.size/1048576).toFixed(1)} MB)`;
-    const inp=document.createElement("input");inp.type="number";inp.min="5";inp.max="20";inp.step="1";inp.value=sceneSeconds[f.name]||10;
-    inp.style.cssText="width:74px";inp.title="مدة هاد المشهد بالثواني";
-    inp.oninput=()=>{sceneSeconds[f.name]=Math.max(5,Math.min(20,+inp.value||10));updateRuntime();};
-    const sec=document.createElement("span");sec.style.cssText="font-size:11px;color:#a8bdd2";sec.textContent="ثانية";
-    row.append(name,inp,sec);clipList.append(row);
-  });
-  updateRuntime();
-}
-
-async function clipsOnPage(){
-  const out=[];
-  for(const v of document.querySelectorAll("#scenes video")){
-    const box=v.closest(".scene");const m=box&&box.id&&box.id.match(/scene-(\d+)/);
-    const num=m?+m[1]:null;const src=v.currentSrc||v.src;if(!num||!src)continue;
-    try{const r=await fetch(src);if(!r.ok)continue;const b=await r.blob();if(b&&b.size>1000)out.push({num:num,type:b.type||"video/mp4",blob:b});}catch(_){}
-  }
-  return out;
-}
-async function autoCollectClips(quiet){
-  const stored=await listClips();
-  const page=await clipsOnPage();
-  const byNum=new Map();
-  page.forEach(c=>byNum.set(c.num,c));
-  stored.forEach(c=>byNum.set(c.num,c));
-  const all=[...byNum.values()].sort((a,b)=>a.num-b.num);
-  if(!all.length){
-    if(!quiet)editorStatus.textContent="التجميع الأوتوماتيكي: ما لقيناش مقاطع محفوظة. حرّك مشهد من فوق وغادي يجي هنا بوحدو، ولا اختار الملفات بيدك.";
-    else editorStatus.textContent="التجميع الأوتوماتيكي واجد: أول مشهد كتحرّكو كيجي هنا بوحدو.";
-    return 0;
-  }
-  const entries=all.map(c=>({name:"scene-"+c.num+".mp4",size:c.blob.size,blob:c.blob,num:c.num}));
-  setEditorEntries(entries,`جمعنا ${entries.length} مقاطع من الفيلم ورتبناهم حسب رقم المشهد. تقدر تصدّر دابا، ولا تزيد مقاطع بيدك.`);
-  return entries.length;
-}
-clipInput.addEventListener("change",()=>{
-  const picked=Array.from(clipInput.files||[]).filter(f=>!f.type||f.type.startsWith("video/"));
-  const entries=picked.map(f=>({name:f.name,size:f.size,blob:f,num:sceneNoOf(f.name)}));
-  entries.forEach(e=>{if(e.num<9999)saveClip(e.num,e.blob,e.blob.type||"video/mp4");});
-  setEditorEntries(entries,`وجدنا ${entries.length} مقاطع. رتبناهم حسب رقم المشهد (scene-1، scene-2 ...).`);
-  if(!entries.length)editorStatus.textContent="اختار مقاطع الفيديو باش تبدا عملية المونتاج.";
-});
-function waitEvent(el,ok,fail,timeout=120000){return new Promise((resolve,reject)=>{let t=setTimeout(()=>done(false,new Error("انتهت مهلة تحميل الوسيط.")),timeout);function clean(){clearTimeout(t);el.removeEventListener(ok,onok);el.removeEventListener(fail,onfail)}function done(g,v){clean();g?resolve(v):reject(v)}function onok(){done(true)}function onfail(){done(false,new Error("تعذر قراءة ملف الوسائط."))}el.addEventListener(ok,onok,{once:true});el.addEventListener(fail,onfail,{once:true});});}
-function recorderTypes(){
-  return ["video/mp4;codecs=avc1.42E01E","video/mp4","video/webm;codecs=vp8","video/webm"];
-}
-function createRecorder(stream,height){
-  const bits={videoBitsPerSecond:height>=1080?5000000:2500000};
-  for(const t of recorderTypes()){
-    if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&!MediaRecorder.isTypeSupported(t))continue;
-    try{return new MediaRecorder(stream,Object.assign({mimeType:t},bits));}catch(_){}
-  }
-  try{return new MediaRecorder(stream,bits);}catch(_){}
-  return null;
-}
-function createAudioRecorder(stream){
-  for(const t of ["audio/webm;codecs=opus","audio/webm","audio/mp4"]){
-    if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&!MediaRecorder.isTypeSupported(t))continue;
-    try{return new MediaRecorder(stream,{mimeType:t,audioBitsPerSecond:128000});}catch(_){}
-  }
-  try{return new MediaRecorder(stream);}catch(_){return null;}
-}
-// ffmpeg.wasm: كيركّب الصوت ف MP4 (فيديو H.264 كيتنقل بلا ما يتبدل + صوت AAC)
-const FF_BASE="https://cdn.jsdelivr.net/npm/";
-let ffmpegPromise=null;
-async function getFFmpeg(){
-  if(!ffmpegPromise)ffmpegPromise=(async()=>{
-    const mod=await import(FF_BASE+"@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js");
-    const shim=URL.createObjectURL(new Blob(['import "'+FF_BASE+'@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js";'],{type:"text/javascript"}));
-    const coreJs=await (await fetch(FF_BASE+"@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js")).blob();
-    const coreWasm=await (await fetch(FF_BASE+"@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.wasm")).blob();
-    const ff=new mod.FFmpeg();
-    await ff.load({classWorkerURL:shim,coreURL:URL.createObjectURL(new Blob([coreJs],{type:"text/javascript"})),wasmURL:URL.createObjectURL(new Blob([coreWasm],{type:"application/wasm"}))});
-    return ff;
-  })();
-  try{return await ffmpegPromise;}catch(e){ffmpegPromise=null;throw e;}
-}
-async function muxAudioIntoMp4(videoBlob,audioBlob){
-  const ff=await getFFmpeg();
-  await ff.writeFile("in.mp4",new Uint8Array(await videoBlob.arrayBuffer()));
-  await ff.writeFile("aud.bin",new Uint8Array(await audioBlob.arrayBuffer()));
-  const code=await ff.exec(["-i","in.mp4","-i","aud.bin","-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-b:a","128k","-af","apad","-shortest","-movflags","+faststart","out.mp4"]);
-  if(code!==0)throw new Error("ffmpeg code "+code);
-  const data=await ff.readFile("out.mp4");
-  try{await ff.deleteFile("in.mp4");await ff.deleteFile("aud.bin");await ff.deleteFile("out.mp4");}catch(_){}
-  return new Blob([data],{type:"video/mp4"});
-}
-function captionChunks(text){
-  const t=(text||"").replace(/\*/g,"").replace(/\s+/g," ").trim();if(!t)return [];
-  const parts=t.split(/(?<=[.!؟?،])\s+/).map(x=>x.trim()).filter(Boolean);
-  const out=[];for(const p of parts){if(p.length>42){const w=p.split(/\s+/);let cur="";for(const x of w){const n=cur?cur+" "+x:x;if(n.length>42&&cur){out.push(cur);cur=x;}else cur=n;}if(cur)out.push(cur);}else out.push(p);}
-  return out.slice(0,4);
-}
-function wrapLines(ctx,text,maxW,limit){
-  const words=(text||"").split(/\s+/).filter(Boolean);const lines=[];let cur="";
-  for(const w of words){const t=cur?cur+" "+w:w;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;}
-  if(cur)lines.push(cur);
-  return lines.slice(0,limit||3);
-}
-function drawCaption(ctx,canvas,text){
-  if(!text)return;
-  const fs=Math.round(canvas.height*0.040);
-  ctx.save();
-  ctx.font="800 "+fs+"px system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif";
-  ctx.textAlign="center";ctx.textBaseline="middle";
-  const maxW=canvas.width*0.86;
-  const lines=wrapLines(ctx,text,maxW,3);
-  const lh=fs*1.32;
-  const boxH=lines.length*lh+fs*0.7;
-  const cx=canvas.width/2, by=canvas.height-canvas.height*0.10-boxH;
-  ctx.fillStyle="rgba(0,0,0,0.55)";
-  const bw=Math.min(maxW+fs*0.9, canvas.width*0.92);
-  const r=fs*0.45;
-  const bx=cx-bw/2, byy=by;
-  ctx.beginPath();
-  if(ctx.roundRect){ctx.roundRect(bx,byy,bw,boxH,r);}else{ctx.rect(bx,byy,bw,boxH);}
-  ctx.fill();
-  ctx.lineWidth=Math.max(2,fs*0.09);ctx.strokeStyle="rgba(0,0,0,0.75)";ctx.fillStyle="#ffffff";
-  lines.forEach((ln,i)=>{const y=byy+fs*0.35+lh*(i+0.5);ctx.strokeText(ln,cx,y,maxW);ctx.fillText(ln,cx,y,maxW);});
-  ctx.restore();
-}
-exportBtn.addEventListener("click",async()=>{
- if(!editorFiles.length)return;
- if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){editorStatus.textContent="هاد المتصفح ما كيدعمش تسجيل الفيديو من Canvas. جرّب Chrome محدّث.";return;}
- exportBtn.disabled=true;$('filmDownload').hidden=true;
- const firstDlg=((currentScenes||[])[0]||{}).dialogue||"";
- if(currentScenes&&currentScenes.length&&!firstDlg.trim()){editorStatus.textContent="تنبيه: المشهد الأول بلا حوار — البداية اللي كتشد المشاهد خاصها جملة قوية. كنكمل التصدير...";}
- else{editorStatus.textContent="كنوجد الفيلم... ما تسدّش الصفحة حتى يسالي التصدير.";}
- const canvas=$("editCanvas"),ctx=canvas.getContext("2d");
- const vertical=$("exportRatio").value==="9:16",q=+$('exportQuality').value;
- if(vertical){canvas.width=q;canvas.height=Math.round(q*16/9);}else{canvas.height=q;canvas.width=Math.round(q*16/9);}
- const height=canvas.height;
- const canvasStream=canvas.captureStream(25);let audioCtx=null, audioDest=null, audioEls=[];let recorder=null, chunks=[];
- try{
-   const canMp4=!!(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported("video/mp4;codecs=avc1.42E01E"));
-   if(window.AudioContext||window.webkitAudioContext){const AC=window.AudioContext||window.webkitAudioContext;audioCtx=new AC();audioDest=audioCtx.createMediaStreamDestination();
-     for(const [id,vol] of [["editVoice",+$('voiceVolume').value],["editMusic",+$('musicVolume').value]]){
-       const file=$(id).files[0];if(!file)continue;const a=new Audio();a.src=URL.createObjectURL(file);a.loop=id==="editMusic";a.preload="auto";a.crossOrigin="anonymous";const source=audioCtx.createMediaElementSource(a);const gain=audioCtx.createGain();gain.gain.value=vol;source.connect(gain);gain.connect(audioDest);audioEls.push(a);
-     }
-     if(audioEls.length&&!canMp4)audioDest.stream.getAudioTracks().forEach(t=>canvasStream.addTrack(t));
-   }
-   recorder=createRecorder(canvasStream,height);if(!recorder)throw new Error("المتصفح ما كيدعمش صيغة تصدير متاحة");
-   let audioRec=null;const audioChunks=[];
-   const separateAudio=canMp4&&audioEls.length>0&&!!audioDest;
-   if(separateAudio){audioRec=createAudioRecorder(audioDest.stream);if(audioRec)audioRec.ondataavailable=e=>{if(e.data&&e.data.size)audioChunks.push(e.data)};}
-   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-   const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error("وقع خطأ أثناء التسجيل."));});
-   const audioStopped=(separateAudio&&audioRec)?new Promise(resolve=>{audioRec.onstop=resolve;}):null;
-   recorder.start(1000);if(separateAudio&&audioRec)audioRec.start(1000);
-   if(audioCtx)await Promise.race([audioCtx.resume(),new Promise(r=>setTimeout(r,1500))]);
-   if(audioEls.length&&audioCtx&&audioCtx.state!=="running")throw new Error("الهاتف حبس الصوت. عاود التصدير من زر «ركّب الفيلم وصدّرو» بيدك، وتأكد أن الصوت ماشي مكتوم.");
-   await Promise.all(audioEls.map(a=>a.play().catch(()=>{})));
-   const rate=Math.max(0.5,Math.min(1,+($("slowMotion").value||1)));
-   let dlgPairs=(currentScenes||[]).map(sc=>[+sc.number,sc.dialogue||""]);
-   if(!dlgPairs.length){try{dlgPairs=(JSON.parse(localStorage.getItem("azddine_scene_dialogue")||"[]")||[]).map(x=>[+x.n,x.d||""]);}catch(_){dlgPairs=[];}}
-   const dlgByNum=new Map(dlgPairs);
-   for(let i=0;i<editorFiles.length;i++){
-     const f=editorFiles[i];
-     const targetSec=Math.max(5,Math.min(20,+sceneSeconds[f.name]||10));
-     const sceneNum=+(String(f.name||"").match(/(\d{1,3})/)||[0,0])[1];
-     const chunks=captionChunks(dlgByNum.get(sceneNum)||"");
-     const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=URL.createObjectURL(f.blob||f);
-     await waitEvent(v,"loadedmetadata","error");
-     v.playbackRate=rate;
-     const clipMs=Math.min(targetSec*1000, (v.duration||targetSec)*1000/rate);
-     const t0=performance.now();
-     await v.play();
-     editorStatus.textContent=`المونتاج: المشهد ${i+1} من ${editorFiles.length} — ${targetSec} ثانية`;
-     while(true){
-       const el=performance.now()-t0;
-       if(el>=targetSec*1000)break;
-       ctx.fillStyle="#000";ctx.fillRect(0,0,canvas.width,canvas.height);
-       const vw=v.videoWidth||canvas.width, vh=v.videoHeight||canvas.height;
-       const fit=Math.min(canvas.width/vw,canvas.height/vh);
-       const cover=Math.max(canvas.width/vw,canvas.height/vh);
-       const holdProg=clipMs<targetSec*1000?Math.min(1,Math.max(0,(el-clipMs)/(targetSec*1000-clipMs))):0;
-       const zoom=1+0.06*holdProg;
-       const w=vw*fit*zoom, h=vh*fit*zoom;
-       try{
-         if(vertical){
-           try{ctx.save();ctx.filter="blur(22px) brightness(0.55)";ctx.drawImage(v,(canvas.width-vw*cover)/2,(canvas.height-vh*cover)/2,vw*cover,vh*cover);ctx.restore();}catch(_){}
-         }
-         ctx.drawImage(v,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
-       }catch(_){}
-       if(chunks.length){const per=targetSec*1000/chunks.length;const ci=Math.min(chunks.length-1,Math.floor(el/per));drawCaption(ctx,canvas,chunks[ci]);}
-       await new Promise(r=>setTimeout(r,40));
-     }
-     v.pause();URL.revokeObjectURL(v.src);
-   }
-   if(separateAudio&&audioRec&&audioRec.state!=="inactive")try{audioRec.stop()}catch(_){}
-   recorder.stop();await stopped;if(audioStopped)await audioStopped;
-   audioEls.forEach(a=>{a.pause();if(a.src.startsWith("blob:"))URL.revokeObjectURL(a.src)});if(audioCtx)await audioCtx.close();
-   let usedType=(recorder&&recorder.mimeType)||"video/webm";let ext=usedType.includes("mp4")?"mp4":"webm";let blob=new Blob(chunks,{type:usedType.split(";")[0]});
-   const audioBlob=audioChunks.length?new Blob(audioChunks,{type:((audioRec&&audioRec.mimeType)||"audio/webm").split(";")[0]}):null;
-   let audioState="بلا صوت";
-   if(audioBlob&&audioBlob.size>1000&&usedType.includes("mp4")){
-     editorStatus.textContent="كنركب الصوت ف MP4... أول مرة كيحمّل حوالي 30 ميغا، تسنّى شوية.";
-     try{const muxed=await muxAudioIntoMp4(blob,audioBlob);blob=muxed;usedType="video/mp4";ext="mp4";audioState="مع الصوت ✅";}
-     catch(err){window.__muxError=err.message;audioState="بلا صوت (تعذر تركيب الصوت: "+err.message+")";}
-   }else if(audioBlob&&audioBlob.size>1000){audioState="مع الصوت ✅";}
-   else if(audioEls.length>0){audioState="بلا صوت — المتصفح ما سجّلش الصوت. عاود التصدير وتأكد أن الصوت مسموح فالهاتف";}
-   const expectedMs=editorFiles.reduce((sum,f)=>sum+Math.max(5,Math.min(20,+sceneSeconds[f.name]||10)),0)*1000;
-   const gotMs=await new Promise(res=>{const u=URL.createObjectURL(blob);const v=document.createElement("video");let settled=false;const done=x=>{if(settled)return;settled=true;URL.revokeObjectURL(u);res(x);};v.onloadedmetadata=()=>done(isFinite(v.duration)?v.duration*1000:expectedMs);v.onerror=()=>done(null);setTimeout(()=>done(null),6000);v.src=u;});
-   if(gotMs!==null&&gotMs<expectedMs*0.8)throw new Error(`الملف طلع قصير: ${(gotMs/1000).toFixed(1)} ثانية من ${Math.round(expectedMs/1000)}. عاود بلا صوت، ولا بدّل المتصفح`);
-   if(editorOutputUrl)URL.revokeObjectURL(editorOutputUrl);editorOutputUrl=URL.createObjectURL(blob);
-   const link=$("filmDownload");link.href=editorOutputUrl;link.download="AZDDINE-AI-FILM."+ext;link.textContent="⬇️ تحميل الفيلم النهائي ("+ext.toUpperCase()+" — "+(blob.size/1048576).toFixed(1)+" MB)";link.hidden=false;
-   editorStatus.textContent=`نجح تركيب ${editorFiles.length} مقاطع — ${sceneTotalSeconds()} ثانية (${(sceneTotalSeconds()/60).toFixed(1)} دقيقة). الصيغة: ${ext.toUpperCase()} (${usedType.split(";")[0]}) — ${audioState}. حمّل الملف وخليه يكمل التنزيل.`;
- }catch(e){if(recorder&&recorder.state!=="inactive")try{recorder.stop()}catch(_){};audioEls.forEach(a=>{a.pause();if(a.src.startsWith("blob:"))URL.revokeObjectURL(a.src)});if(audioCtx)try{await audioCtx.close()}catch(_){};editorStatus.textContent="تعذر إكمال المونتاج: "+e.message+". جرّب مقاطع أقل أو جودة 720p.";
- }finally{exportBtn.disabled=false;}
-});
-
-const autoBtn=$("autoClips");if(autoBtn)autoBtn.onclick=()=>autoCollectClips(false);
-["duration","sceneDuration"].forEach(id=>{const el=$(id);if(el){el.addEventListener("change",updatePlanInfo);el.addEventListener("input",updatePlanInfo);}});
-updatePlanInfo();
-window.__studioDebug={clipPlayer,autoCollectClips,updatePlanInfo};
-setTimeout(()=>{autoCollectClips(true).catch(()=>{});},600);
-fetch("/api/health?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
-  if(d&&d.image_provider_configured===true){
-    const p=d.primary_provider==="cloudflare"?"Cloudflare":(d.primary_provider==="pollinations"?"Pollinations":"");
-    $("provider").textContent="مزود الصور جاهز ✅"+(p?" ("+p+")":"");
-  }
-}).catch(()=>{});
-</script></body></html>
+  <!-- ===================== LIBRARY ===================== -->
+  <section id="tab-lib" class="hide">
+    <div class="card">
+      <h2>مكتبة الأفلام</h2>
+      <p class="hint">كل فيلم كتبقى محفوظة مع مشاهدها ومقاطعها. تقدر ترجع لأي فيلم وتكمّلو أو تصدّرو.</p>
+      <div id="library"></div>
+    </div>
+    <div class="card">
+      <h3>الفحص التقني</h3>
+      <button class="mini" id="diagBtn2">شغّل الفحص</button>
+      <div class="log" id="diagOut"></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,2 +1,2 @@
-fastapi==0.115.12
-pydantic==2.10.6
+fastapi==0.115.0
+pydantic>=2
