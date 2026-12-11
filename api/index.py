@@ -286,12 +286,12 @@ async def api_script(req: FRequest):
         err = err or "llm_empty"
     scenes = []
     for i, sc in enumerate(data.get("scenes") or []):
-        dlg = (sc.get("dialogue") or "").strip()
-        spk = (sc.get("speaker") or "").strip()
-        for pre in ([spk + ":", spk + " :"] if spk else []) + ["الراوي:", "الراوي :", "الراوية:"]:
-            if pre and dlg.startswith(pre):
-                dlg = dlg[len(pre):].strip()
-                break
+        MARKS = "\u200e\u200f\u202a\u202b\u202c\ufeff"
+        dlg = (sc.get("dialogue") or "").strip().strip(MARKS).strip()
+        spk = (sc.get("speaker") or "").strip().strip(MARKS).strip()
+        cut = dlg.find(":")
+        if 0 < cut <= 14 and dlg[:cut].strip().strip(MARKS).strip() in {spk, "الراوي", "الراوية", "المعلق"}:
+            dlg = dlg[cut + 1:].strip().strip(MARKS).strip()
         scenes.append(
             {
                 "n": int(sc.get("n") or i + 1),
