@@ -26,7 +26,7 @@ from urllib.error import HTTPError, URLError
 from fastapi import FastAPI, HTTPException, Request as FRequest
 from fastapi.responses import JSONResponse, Response, HTMLResponse
 
-APP_VERSION = "3.2.2"
+APP_VERSION = "3.3.0"
 
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent
@@ -139,7 +139,7 @@ LANG_NAMES = {
 }
 
 
-def _script_prompt(story, language, genre, seconds):
+def _script_prompt(story, language, genre, seconds, mode="dialogue"):
     scenes = max(4, min(24, round(seconds / 5)))
     lang = LANG_NAMES.get(language, "Moroccan Darija (Arabic script)")
     return (
@@ -163,7 +163,16 @@ def _script_prompt(story, language, genre, seconds):
         "(species/age/build, face, hair, wardrobe and colours, in English, detailed enough to redraw the "
         "same person). Reuse identical 'look' strings for the same character across all scenes.\n"
         "- Keep continuity: same characters, same wardrobe, same world, in every scene.\n"
-        "Return ONLY minified JSON, no markdown, in this exact shape:\n"
+        + (
+            "- This film is NARRATED: nobody speaks on screen. 'dialogue' holds the narrator's sentence "
+            "for this scene, written in the spoken language, natural spoken rhythm, about 5 seconds of "
+            "speech, and 'speaker' is always 'الراوي'.\n"
+            "- In 'motion', keep every character's mouth closed or busy with action: no talking gestures, "
+            "no lip movement, nobody addressing the camera.\n"
+            if mode == "narration"
+            else ""
+        )
+        + "Return ONLY minified JSON, no markdown, in this exact shape:\n"
         '{"title":"...","logline":"...","scenes":[{"n":1,"image":"...","motion":"...","dialogue":"...",'
         '"speaker":"...","characters":[{"name":"...","look":"..."}]}]}\n'
         f"STORY:\n{story}"
@@ -258,7 +267,8 @@ async def api_script(req: FRequest):
     language = body.get("language") or "ar-MA"
     genre = body.get("genre") or "دراما"
     seconds = int(body.get("seconds") or 60)
-    prompt = _script_prompt(story, language, genre, seconds)
+    mode = body.get("mode") or "dialogue"
+    prompt = _script_prompt(story, language, genre, seconds, mode)
     text, err = _cf_llm(prompt)
     data = _extract_json(text) if text else None
     source = "llm"
@@ -294,6 +304,7 @@ async def api_script(req: FRequest):
             "source": source,
             "provider_error": err,
             "language": language,
+            "mode": mode,
             "version": APP_VERSION,
         }
     )

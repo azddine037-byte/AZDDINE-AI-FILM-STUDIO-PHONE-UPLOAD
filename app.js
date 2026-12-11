@@ -50,7 +50,7 @@ function blankProject() {
   return {
     id: "p" + Date.now().toString(36),
     title: "فيلم جديد", logline: "", story: "", language: "ar-MA", genre: "كوميديا",
-    seconds: 120, ratio: "16:9", voiceId: "", voiceId2: "", createdAt: Date.now(),
+    seconds: 120, ratio: "16:9", voiceId: "", voiceId2: "", mode: "dialogue", autoResume: false, createdAt: Date.now(),
     scenes: [],
   };
 }
@@ -126,35 +126,40 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 async function health() {
   try {
     const d = await api("/health");
-    $("ver").textContent = d.version || "3.2.2";
+    $("ver").textContent = d.version || "3.3.0";
     $("dot").className = "dot ok";
     return d;
   } catch (e) { $("dot").className = "dot bad"; return null; }
 }
 
 // ---------- script
-on("makeScript", "click", async () => {
+async function makeScenes() {
   const story = $("story").value.trim();
   $("newErr").textContent = "";
-  if (story.length < 10) { $("newErr").textContent = "كتب قصة أطول شوية (10 حروف على الأقل)."; return; }
-  const btn = $("makeScript"); btn.disabled = true; btn.textContent = "كنحوّل القصة...";
-  try {
-    const d = await api("/script", {
-      story, language: $("lang").value, genre: $("genre").value,
-      seconds: +$("dur").value, ratio: $("ratio").value,
-    });
-    P = blankProject();
-    P.title = d.title || "فيلم جديد"; P.logline = d.logline || ""; P.story = story;
-    P.language = $("lang").value; P.genre = $("genre").value; P.seconds = +$("dur").value; P.ratio = $("ratio").value;
-    P.scenes = (d.scenes || []).map((s) => ({ ...s, status: "todo", error: "" }));
-    saveProject();
-    $("filmTitle").textContent = P.title; $("filmLog").textContent = P.logline;
-    $("scriptCard").classList.remove("hide");
-    log(`سيناريو: ${P.scenes.length} مشهد (${d.source === "fallback" ? "تحليل محلي" : "نموذج لغوي"}).`);
-    if (d.provider_error) log("ملاحظة: " + d.provider_error);
-    setTab("shots");
-  } catch (e) { $("newErr").textContent = e.message; }
-  finally { btn.disabled = false; btn.textContent = "1 · حوّل القصة لمشاهد"; }
+  if (story.length < 10) { $("newErr").textContent = "كتب قصة أطول شوية (10 حروف على الأقل)."; return false; }
+  const d = await api("/script", {
+    story, language: $("lang").value, genre: $("genre").value,
+    seconds: +$("dur").value, ratio: $("ratio").value,
+    mode: ($("mode") && $("mode").value) || "dialogue",
+  });
+  P = blankProject();
+  P.title = d.title || "فيلم جديد"; P.logline = d.logline || ""; P.story = story;
+  P.language = $("lang").value; P.genre = $("genre").value; P.seconds = +$("dur").value; P.ratio = $("ratio").value;
+  P.mode = ($("mode") && $("mode").value) || "dialogue";
+  P.scenes = (d.scenes || []).map((s) => ({ ...s, status: "todo", error: "" }));
+  saveProject();
+  $("filmTitle").textContent = P.title; $("filmLog").textContent = P.logline;
+  $("scriptCard").classList.remove("hide");
+  log(`سيناريو: ${P.scenes.length} مشهد (${d.source === "fallback" ? "تحليل محلي" : "نموذج لغوي"}) · ${P.mode === "narration" ? "رواية" : "حوار"}.`);
+  if (d.provider_error) log("ملاحظة: " + d.provider_error);
+  setTab("shots");
+  return true;
+}
+on("makeScript", "click", async () => {
+  const btn = $("makeScript"); const t = btn.textContent; btn.disabled = true; btn.textContent = "كنحوّل القصة...";
+  try { await makeScenes(); }
+  catch (e) { $("newErr").textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = t; }
 });
 
 // ---------- library render
@@ -268,7 +273,7 @@ async function pollJob(kind, job, onTick) {
     if (d.state === "error") {
       const detail = JSON.stringify(d.detail || d.raw || "");
       const quota = /quota|gpu|exceed|limit|token|sign in|auth/i.test(detail);
-      const e = new Error(quota ? "الكريدي المجاني ديال محرك الحركة خلص دابا. الاستوديو غادي يكمّل غدا ملي يرجع." : "المحرك رفض المهمة: " + detail.slice(0, 200));
+      const e = new Error(quota ? ("الكريدي المجاني ديال محرك الحركة خلص دابا." + quotaResetText(detail) + " الفيلم محفوظ: غير حل الصفحة من بعد وغادي يكمّل وحدو.") : ("المحرك رفض المهمة: " + detail.slice(0, 200)));
       e.quota = quota; e.detail = detail; throw e;
     }
     waited += 45;
@@ -285,8 +290,17 @@ async function makeClip(sc, wrap) {
   if (!still) still = await makeStill(sc, wrap);
   const stillB64 = await blobToB64(still);
   const seed = sc.n * 137 + 7;
+  const narr = P.mode === "narration";
+  if (narr && sc.dialogue) {
+    let voice = await getAsset(akey("voice", sc.n));
+    if (!voice) {
+      const t = await api("/tts", { text: sc.dialogue, voice_id: P.voiceId || undefined, model_id: "eleven_multilingual_v2" });
+      voice = b64ToBlob(t.b64, t.mime || "audio/mpeg");
+      await putAsset(akey("voice", sc.n), voice);
+    }
+  }
   let job;
-  if (sc.dialogue) {
+  if (sc.dialogue && !narr) {
     // voice first
     let voice = await getAsset(akey("voice", sc.n));
     if (!voice) {
@@ -345,6 +359,51 @@ on("runAll", "click", () => {
   runAll(todo.length ? todo : P.scenes);
 });
 on("rerunAll", "click", () => { if (!P) return; runAll(P.scenes); });
+
+// ---------- one button: story -> scenes -> clips -> MP4
+function pendingScenes() { return P ? P.scenes.filter((s) => s.status !== "done") : []; }
+async function produceAndRender() {
+  log("2/3 · كننتج المشاهد…");
+  const pend = pendingScenes();
+  await runAll(pend.length ? pend : P.scenes);
+  if (pendingScenes().length) {
+    P.autoResume = true; saveProject();
+    log("وقفنا فالنص. الفيلم محفوظ — حل الصفحة من بعد وغادي يكمّل وحدو.");
+    return false;
+  }
+  P.autoResume = false; saveProject();
+  log("3/3 · كنتجمّع الفيلم…");
+  setTab("edit");
+  await renderFilm();
+  const a = $("dlLink");
+  if (a && !a.classList.contains("hide")) { log("الفيلم واجد. حمّلو من «التجميع»."); }
+  return true;
+}
+on("oneBtn", "click", async () => {
+  if (running) return;
+  const btn = $("oneBtn"); const t = btn.textContent; btn.disabled = true; btn.textContent = "كنخدم…";
+  try {
+    const story = $("story").value.trim();
+    const mode = ($("mode") && $("mode").value) || "dialogue";
+    if (!P || !P.scenes.length || P.story !== story || P.mode !== mode) {
+      log("1/3 · كنحوّل القصة لمشاهد…");
+      const ok = await makeScenes();
+      if (!ok) return;
+    }
+    await produceAndRender();
+  } catch (e) { log("خطأ: " + e.message); }
+  finally { btn.disabled = false; btn.textContent = t; }
+});
+async function maybeResume() {
+  if (!P || !P.autoResume) return;
+  const pend = pendingScenes();
+  const bar = $("resumeBar");
+  if (!pend.length) { P.autoResume = false; saveProject(); return; }
+  if (bar) { bar.classList.remove("hide"); bar.innerHTML = `<b>الفيلم «${P.title}»</b> نعس فالنص: باقي ${pend.length} مشهد. كنكمّل دابا وحدي…`; }
+  setTab("new");
+  log("كنكمّل من فين وقفنا (" + pend.length + " مشهد).");
+  try { await produceAndRender(); } catch (e) { log("خطأ: " + e.message); }
+}
 on("packBtn", "click", async () => {
   if (!P) return;
   const lines = [`فيلم: ${P.title}`, `اللغة: ${P.language} · النوع: ${P.genre} · المدة: ${P.seconds} ثانية`, ""];
@@ -381,6 +440,26 @@ function videoDuration(blob) {
     setTimeout(() => done(v.duration), 4000);
     v.src = url;
   });
+}
+function audioDuration(blob) {
+  return new Promise((res) => {
+    const a = document.createElement("audio");
+    a.preload = "metadata";
+    const url = URL.createObjectURL(blob);
+    const done = (d) => { URL.revokeObjectURL(url); res(isFinite(d) && d > 0.2 ? d : 3); };
+    a.onloadedmetadata = () => done(a.duration);
+    a.onerror = () => done(0);
+    setTimeout(() => done(a.duration), 4000);
+    a.src = url;
+  });
+}
+function quotaResetText(detail) {
+  const m = String(detail || "").match(/try again in\s+(\d+):(\d+):(\d+)/i);
+  if (!m) return "";
+  const secs = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]);
+  const t = new Date(Date.now() + secs * 1000);
+  const hh = String(t.getHours()).padStart(2, "0"), mm = String(t.getMinutes()).padStart(2, "0");
+  return ` الحصة المجانية كترجع تقريباً فـ ${hh}:${mm}.`;
 }
 async function orderedClips() {
   const out = [];
@@ -458,6 +537,22 @@ async function renderFilm() {
       const c = clips[i];
       const src = "src" + i + ".mp4", out = "n" + i + ".mp4";
       await ff.writeFile(src, new Uint8Array(await c.blob.arrayBuffer()));
+      const voice = P.mode === "narration" ? await getAsset(akey("voice", c.n)) : null;
+      if (voice) {
+        const vdur = await audioDuration(voice);
+        const cdur = await videoDuration(c.blob);
+        const factor = Math.max(1, vdur / Math.max(0.5, cdur)).toFixed(3);
+        await ff.writeFile("a" + i + ".mp3", new Uint8Array(await voice.arrayBuffer()));
+        const codeN = await ff.exec(["-y", "-i", src, "-i", "a" + i + ".mp3", "-filter_complex",
+          `[0:v]scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,setpts=PTS*${factor}[v]`,
+          "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-pix_fmt", "yuv420p",
+          "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-t", vdur.toFixed(2), out]);
+        if (codeN !== 0) throw new Error("فشل تركيب الصوت على المشهد " + c.n);
+        try { await ff.deleteFile(src); await ff.deleteFile("a" + i + ".mp3"); } catch (_) {}
+        names.push(out); durs.push(vdur);
+        setP(0.05 + 0.55 * ((i + 1) / clips.length), `تجهيز المقطع ${i + 1}/${clips.length}`);
+        continue;
+      }
       let code = await ff.exec(["-y", "-i", src, "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-shortest", out]);
       if (code !== 0) {
         code = await ff.exec(["-y", "-i", src, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-shortest", out]);
@@ -555,6 +650,7 @@ async function boot() {
     $("genre").value = P.genre || "كوميديا";
     $("dur").value = String(P.seconds || 120);
     $("ratio").value = P.ratio || "16:9";
+    if ($("mode")) $("mode").value = P.mode || "dialogue";
     $("filmTitle").textContent = P.title || "فيلم جديد";
     $("filmLog").textContent = P.logline || "";
     $("scriptCard").classList.remove("hide");
@@ -566,6 +662,7 @@ async function boot() {
   renderLibrary();
   const h = await health();
   if (h && !CODE) { /* health is public */ }
+  await maybeResume();
 }
 (async function start() {
   CODE = readCode();

@@ -77,7 +77,7 @@ video.preview{width:100%;border-radius:10px;margin-top:8px;background:#000}
       <span class="dot" id="dot"></span>
       <div>
         <h1>AZDDINE AI FILM STUDIO</h1>
-        <div class="ver">نسخة <span id="ver">3.2.2</span> · استوديو إنتاج أفلام</div>
+        <div class="ver">نسخة <span id="ver">3.3.0</span> · استوديو إنتاج أفلام</div>
       </div>
     </div>
     <button class="mini" id="diagBtn">فحص</button>
@@ -92,6 +92,7 @@ video.preview{width:100%;border-radius:10px;margin-top:8px;background:#000}
 
   <!-- ===================== NEW ===================== -->
   <section id="tab-new">
+    <div class="card hide" id="resumeBar" style="border-color:#f5c451"></div>
     <div class="card">
       <h2>قصة جديدة</h2>
       <p class="hint">كتب القصة، اختار اللغة والمدة، والاستوديو كيدير الباقي: مشاهد، صور، حركة، صوت، سنّ، ترجمة، وفيلم كامل.</p>
@@ -129,7 +130,18 @@ video.preview{width:100%;border-radius:10px;margin-top:8px;background:#000}
           <select id="ratio"><option value="16:9" selected>أفقي 16:9</option><option value="9:16">عمودي 9:16</option></select>
         </div>
       </div>
-      <button class="primary" id="makeScript" style="margin-top:14px">1 · حوّل القصة لمشاهد</button>
+      <div class="row">
+        <div>
+          <label>نوع الفيلم</label>
+          <select id="mode">
+            <option value="dialogue">حوار — الشخصيات كتهضر (حركة سنّ)</option>
+            <option value="narration">رواية — تعليق صوتي بلا سنّ</option>
+          </select>
+        </div>
+      </div>
+      <button class="primary" id="oneBtn" style="margin-top:14px">▶ شغّل الفيلم كامل: من القصة حتى MP4</button>
+      <p class="hint">بزر واحد: سيناريو، صور، حركة، صوت، ترجمة، وتجميع. إلى خلص الكريدي المجاني كيوقف ويقول ليك، وكيكمّل وحدو من بعد.</p>
+      <button class="mini" id="makeScript" style="margin-top:10px">1 · حوّل القصة لمشاهد (بلا إنتاج)</button>
       <p class="err" id="newErr"></p>
     </div>
     <div class="card hide" id="scriptCard">
