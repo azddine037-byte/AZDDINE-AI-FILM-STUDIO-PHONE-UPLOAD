@@ -338,7 +338,7 @@ clipInput.addEventListener("change",()=>{
   editorFiles=Array.from(clipInput.files||[]).filter(f=>f.type.startsWith("video/"));
   const sceneNo=f=>{const m=(f.name||"").match(/(\d{1,3})/);return m?+m[1]:9999;};
   editorFiles.sort((a,b)=>sceneNo(a)-sceneNo(b)||(a.name||"").localeCompare(b.name||""));
-  editorFiles.forEach(f=>{if(!(f.name in sceneSeconds))sceneSeconds[f.name]=+($("sceneDuration").value||10);});
+  editorFiles.forEach(f=>{if(!(f.name in sceneSeconds))sceneSeconds[f.name]=+($("sceneDuration").value||10);const mm=(f.name||"").match(/(\d{1,3})/);if(mm)saveClip(+mm[1],f,f.type||"video/mp4");});
   renderClipRows();
   exportBtn.disabled=!editorFiles.length;
   editorStatus.textContent=editorFiles.length?`وجدنا ${editorFiles.length} مقاطع. رتبناهم حسب رقم المشهد فالاسم (scene-1، scene-2 ...).`:"اختار مقاطع الفيديو باش تبدا عملية المونتاج.";
