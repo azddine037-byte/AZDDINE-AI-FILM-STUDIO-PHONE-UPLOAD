@@ -1,5 +1,6 @@
 // AZDDINE AI FILM STUDIO v3 — client
 const $ = (id) => document.getElementById(id);
+const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 const API = "/api";
 let CODE = "";
 
@@ -132,7 +133,7 @@ async function health() {
 }
 
 // ---------- script
-$("makeScript").addEventListener("click", async () => {
+on("makeScript", "click", async () => {
   const story = $("story").value.trim();
   $("newErr").textContent = "";
   if (story.length < 10) { $("newErr").textContent = "كتب قصة أطول شوية (10 حروف على الأقل)."; return; }
@@ -338,13 +339,13 @@ async function runAll(scenes) {
   if (btn) btn.disabled = false;
   if (done === total) { log("كل المشاهد واجدة. دوز لـ «التجميع»."); setTab("edit"); }
 }
-$("runAll").addEventListener("click", () => {
+on("runAll", "click", () => {
   if (!P) return;
   const todo = P.scenes.filter((s) => s.status !== "done");
   runAll(todo.length ? todo : P.scenes);
 });
-$("rerunAll").addEventListener("click", () => { if (!P) return; runAll(P.scenes); });
-$("packBtn").addEventListener("click", async () => {
+on("rerunAll", "click", () => { if (!P) return; runAll(P.scenes); });
+on("packBtn", "click", async () => {
   if (!P) return;
   const lines = [`فيلم: ${P.title}`, `اللغة: ${P.language} · النوع: ${P.genre} · المدة: ${P.seconds} ثانية`, ""];
   P.scenes.forEach((sc) => {
@@ -361,7 +362,7 @@ $("packBtn").addEventListener("click", async () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(b); a.download = (P.title || "prompts") + ".txt"; a.click();
 });
-$("addScene").addEventListener("click", () => {
+on("addScene", "click", () => {
   if (!P) return;
   const n = (P.scenes[P.scenes.length - 1]?.n || 0) + 1;
   P.scenes.push({ n, image: "", motion: "", dialogue: "", speaker: "", characters: [], status: "todo", error: "" });
@@ -510,7 +511,7 @@ async function renderFilm() {
     if (txt) txt.textContent = "فشل: " + e.message;
   } finally { btn.disabled = false; }
 }
-$("renderBtn").addEventListener("click", renderFilm);
+on("renderBtn", "click", renderFilm);
 
 // ---------- diagnostics
 async function diag() {
@@ -522,13 +523,13 @@ async function diag() {
     put(JSON.stringify(d, null, 1));
   } catch (e) { put("فشل الفحص: " + e.message); }
 }
-$("diagBtn").addEventListener("click", () => { setTab("lib"); diag(); });
-$("diagBtn2").addEventListener("click", diag);
+on("diagBtn", "click", () => { setTab("lib"); diag(); });
+on("diagBtn2", "click", diag);
 (function initHf() {
   const el = $("hfTok"); if (!el) return;
   const cur = hfToken();
   if (cur) { el.value = cur; $("hfState").textContent = "المفتاح محفوظ فهاد الجهاز."; }
-  $("hfSave").addEventListener("click", () => {
+  on("hfSave", "click", () => {
     const v = $("hfTok").value.trim();
     try { localStorage.setItem("azddine_hf_token", v); } catch (_) {}
     $("hfState").textContent = v ? "تحفظ المفتاح. محرك الحركة ولا متاح." : "تحيد المفتاح.";
@@ -536,7 +537,7 @@ $("diagBtn2").addEventListener("click", diag);
 })();
 
 // ---------- gate
-$("gateGo").addEventListener("click", async () => {
+on("gateGo", "click", async () => {
   const v = $("gateCode").value.trim();
   if (!v) return;
   CODE = v; localStorage.setItem("azddine_code", v);
