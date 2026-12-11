@@ -421,7 +421,7 @@ async function muxAudioIntoMp4(videoBlob,audioBlob){
   return new Blob([data],{type:"video/mp4"});
 }
 function captionChunks(text){
-  const t=(text||"").trim();if(!t)return [];
+  const t=(text||"").replace(/\*/g,"").replace(/\s+/g," ").trim();if(!t)return [];
   const parts=t.split(/(?<=[.!؟?،])\s+/).map(x=>x.trim()).filter(Boolean);
   const out=[];for(const p of parts){if(p.length>42){const w=p.split(/\s+/);let cur="";for(const x of w){const n=cur?cur+" "+x:x;if(n.length>42&&cur){out.push(cur);cur=x;}else cur=n;}if(cur)out.push(cur);}else out.push(p);}
   return out.slice(0,4);
@@ -462,7 +462,9 @@ exportBtn.addEventListener("click",async()=>{
  if(currentScenes&&currentScenes.length&&!firstDlg.trim()){editorStatus.textContent="تنبيه: المشهد الأول بلا حوار — البداية اللي كتشد المشاهد خاصها جملة قوية. كنكمل التصدير...";}
  else{editorStatus.textContent="كنوجد الفيلم... ما تسدّش الصفحة حتى يسالي التصدير.";}
  const canvas=$("editCanvas"),ctx=canvas.getContext("2d");
- const vertical=$("exportRatio").value==="9:16",height=+$('exportQuality').value;canvas.width=vertical?Math.round(height*9/16):Math.round(height*16/9);canvas.height=height;
+ const vertical=$("exportRatio").value==="9:16",q=+$('exportQuality').value;
+ if(vertical){canvas.width=q;canvas.height=Math.round(q*16/9);}else{canvas.height=q;canvas.width=Math.round(q*16/9);}
+ const height=canvas.height;
  const canvasStream=canvas.captureStream(25);let audioCtx=null, audioDest=null, audioEls=[];let recorder=null, chunks=[];
  try{
    const canMp4=!!(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported("video/mp4;codecs=avc1.42E01E"));
