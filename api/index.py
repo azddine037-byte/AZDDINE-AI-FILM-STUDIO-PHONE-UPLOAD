@@ -15,7 +15,7 @@ HTML = next(
     (d / "index.html" for d in (_HERE, _HERE.parent, _HERE.parent.parent) if (d / "index.html").is_file()),
     ROOT / "index.html",
 )
-APP_VERSION = "2.3.6"
+APP_VERSION = "2.3.8"
 app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
@@ -63,7 +63,7 @@ POLL_TEXT_MODEL = "tongyi-mai/z-image-turbo"
 class FilmRequest(BaseModel):
     title: str = Field(default="فيلم جديد", max_length=100)
     script: str = Field(min_length=40, max_length=50000)
-    duration_minutes: int = Field(default=3, ge=2, le=5)
+    duration_minutes: int = Field(default=3, ge=1, le=5)
     language: str = "ar-MA"
     visual_style: str = "cinematic realistic"
 
