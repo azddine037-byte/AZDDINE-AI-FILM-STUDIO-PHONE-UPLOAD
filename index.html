@@ -149,13 +149,25 @@ async function generateImage(s,b,out){
 // خزن المقاطع فالهاتف (IndexedDB) باش المحرر يجمعهم بوحدو من بعد
 const CLIP_DB="azddine_studio_clips";
 function clipDB(){return new Promise((res,rej)=>{try{const r=indexedDB.open(CLIP_DB,1);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains("clips"))db.createObjectStore("clips",{keyPath:"num"});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
+function toBuffer(blob){
+  return new Promise((res,rej)=>{
+    try{if(blob instanceof ArrayBuffer)return res(blob);
+      if(blob.arrayBuffer)return blob.arrayBuffer().then(res,rej);
+      const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error);fr.readAsArrayBuffer(blob);
+    }catch(e){rej(e);}
+  });
+}
 async function saveClip(num,blob,type){
-  try{const db=await clipDB();const t=type||blob.type||"video/mp4";
-    await new Promise((res,rej)=>{const tx=db.transaction("clips","readwrite");tx.objectStore("clips").put({num:+num,blob:new Blob([blob],{type:t}),type:t,ts:Date.now()});tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});
+  try{const db=await clipDB();const t=type||(blob&&blob.type)||"video/mp4";const data=await toBuffer(blob);if(!data||!data.byteLength)return;
+    await new Promise((res,rej)=>{const tx=db.transaction("clips","readwrite");tx.objectStore("clips").put({num:+num,data:data,type:t,ts:Date.now()});tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});
   }catch(_){}
 }
 async function listClips(){
-  try{const db=await clipDB();return await new Promise((res,rej)=>{const tx=db.transaction("clips","readonly");const q=tx.objectStore("clips").getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error);});}catch(_){return [];}
+  try{const db=await clipDB();const rows=await new Promise((res,rej)=>{const tx=db.transaction("clips","readonly");const q=tx.objectStore("clips").getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error);});
+    const out=[];
+    for(const r of rows){const data=r.data||(r.blob?await toBuffer(r.blob):null);if(!data||!data.byteLength)continue;out.push({num:+r.num,type:r.type||"video/mp4",blob:new Blob([data],{type:r.type||"video/mp4"})});}
+    return out;
+  }catch(_){return [];}
 }
 const PENDING_KEY="azddine_pending_clips";
 function pendingClips(){try{return JSON.parse(localStorage.getItem(PENDING_KEY)||"{}")}catch(_){return {}}}
@@ -300,8 +312,16 @@ $("makeVoice").onclick=async()=>{
 
 // ---------- Browser film editor: local clips + optional dialogue/music ----------
 const clipInput=$("editClips"), clipList=$("clipList"), editorStatus=$("editorStatus"), exportBtn=$("exportFilm");
-let editorFiles=[], editorOutputUrl=null;
+let editorFiles=[], editorOutputUrl=null, editorSource="";
 const sceneSeconds={};
+function sceneNoOf(name){const m=(name||"").match(/(\d{1,3})/);return m?+m[1]:9999;}
+function setEditorEntries(entries,label){
+  editorFiles=entries.slice().sort((a,b)=>sceneNoOf(a.name)-sceneNoOf(b.name)||(a.name||"").localeCompare(b.name||""));
+  editorFiles.forEach(e=>{if(!(e.name in sceneSeconds))sceneSeconds[e.name]=+($("sceneDuration").value||10);});
+  renderClipRows();
+  exportBtn.disabled=!editorFiles.length;
+  if(editorFiles.length&&label)editorStatus.textContent=label;
+}
 function sceneTotalSeconds(){return editorFiles.reduce((t,f)=>t+(+sceneSeconds[f.name]||10),0);}
 function updateRuntime(){
   const n=editorFiles.length,total=sceneTotalSeconds();
@@ -323,25 +343,37 @@ function renderClipRows(){
   updateRuntime();
 }
 
+async function clipsOnPage(){
+  const out=[];
+  for(const v of document.querySelectorAll("#scenes video")){
+    const box=v.closest(".scene");const m=box&&box.id&&box.id.match(/scene-(\d+)/);
+    const num=m?+m[1]:null;const src=v.currentSrc||v.src;if(!num||!src)continue;
+    try{const r=await fetch(src);if(!r.ok)continue;const b=await r.blob();if(b&&b.size>1000)out.push({num:num,type:b.type||"video/mp4",blob:b});}catch(_){}
+  }
+  return out;
+}
 async function autoCollectClips(quiet){
-  const items=await listClips();
-  if(!items.length){if(!quiet)editorStatus.textContent="ما لقيناش مقاطع محفوظة فالهاتف. حرّك المشاهد من فوق، ولا اختار المقاطع بيدك.";return 0;}
-  items.sort((a,b)=>a.num-b.num);
-  const dt=new DataTransfer();
-  for(const it of items){const name="scene-"+it.num+".mp4";dt.items.add(new File([it.blob],name,{type:it.type||"video/mp4"}));}
-  clipInput.files=dt.files;
-  clipInput.dispatchEvent(new Event("change",{bubbles:true}));
-  editorStatus.textContent=`جمعنا ${items.length} مقاطع من الفيلم ورتبناهم حسب رقم المشهد. تقدر تصدّر دابا، ولا تزيد مقاطع بيدك.`;
-  return items.length;
+  const stored=await listClips();
+  const page=await clipsOnPage();
+  const byNum=new Map();
+  page.forEach(c=>byNum.set(c.num,c));
+  stored.forEach(c=>byNum.set(c.num,c));
+  const all=[...byNum.values()].sort((a,b)=>a.num-b.num);
+  if(!all.length){
+    if(!quiet)editorStatus.textContent="التجميع الأوتوماتيكي: ما لقيناش مقاطع محفوظة. حرّك مشهد من فوق وغادي يجي هنا بوحدو، ولا اختار الملفات بيدك.";
+    else editorStatus.textContent="التجميع الأوتوماتيكي واجد: أول مشهد كتحرّكو كيجي هنا بوحدو.";
+    return 0;
+  }
+  const entries=all.map(c=>({name:"scene-"+c.num+".mp4",size:c.blob.size,blob:c.blob,num:c.num}));
+  setEditorEntries(entries,`جمعنا ${entries.length} مقاطع من الفيلم ورتبناهم حسب رقم المشهد. تقدر تصدّر دابا، ولا تزيد مقاطع بيدك.`);
+  return entries.length;
 }
 clipInput.addEventListener("change",()=>{
-  editorFiles=Array.from(clipInput.files||[]).filter(f=>f.type.startsWith("video/"));
-  const sceneNo=f=>{const m=(f.name||"").match(/(\d{1,3})/);return m?+m[1]:9999;};
-  editorFiles.sort((a,b)=>sceneNo(a)-sceneNo(b)||(a.name||"").localeCompare(b.name||""));
-  editorFiles.forEach(f=>{if(!(f.name in sceneSeconds))sceneSeconds[f.name]=+($("sceneDuration").value||10);const mm=(f.name||"").match(/(\d{1,3})/);if(mm)saveClip(+mm[1],f,f.type||"video/mp4");});
-  renderClipRows();
-  exportBtn.disabled=!editorFiles.length;
-  editorStatus.textContent=editorFiles.length?`وجدنا ${editorFiles.length} مقاطع. رتبناهم حسب رقم المشهد فالاسم (scene-1، scene-2 ...).`:"اختار مقاطع الفيديو باش تبدا عملية المونتاج.";
+  const picked=Array.from(clipInput.files||[]).filter(f=>!f.type||f.type.startsWith("video/"));
+  const entries=picked.map(f=>({name:f.name,size:f.size,blob:f,num:sceneNoOf(f.name)}));
+  entries.forEach(e=>{if(e.num<9999)saveClip(e.num,e.blob,e.blob.type||"video/mp4");});
+  setEditorEntries(entries,`وجدنا ${entries.length} مقاطع. رتبناهم حسب رقم المشهد (scene-1، scene-2 ...).`);
+  if(!entries.length)editorStatus.textContent="اختار مقاطع الفيديو باش تبدا عملية المونتاج.";
 });
 function waitEvent(el,ok,fail,timeout=120000){return new Promise((resolve,reject)=>{let t=setTimeout(()=>done(false,new Error("انتهت مهلة تحميل الوسيط.")),timeout);function clean(){clearTimeout(t);el.removeEventListener(ok,onok);el.removeEventListener(fail,onfail)}function done(g,v){clean();g?resolve(v):reject(v)}function onok(){done(true)}function onfail(){done(false,new Error("تعذر قراءة ملف الوسائط."))}el.addEventListener(ok,onok,{once:true});el.addEventListener(fail,onfail,{once:true});});}
 function recorderTypes(){
@@ -418,7 +450,7 @@ exportBtn.addEventListener("click",async()=>{
    for(let i=0;i<editorFiles.length;i++){
      const f=editorFiles[i];
      const targetSec=Math.max(5,Math.min(20,+sceneSeconds[f.name]||10));
-     const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=URL.createObjectURL(f);
+     const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=URL.createObjectURL(f.blob||f);
      await waitEvent(v,"loadedmetadata","error");
      v.playbackRate=rate;
      const clipMs=Math.min(targetSec*1000, (v.duration||targetSec)*1000/rate);
