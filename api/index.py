@@ -172,9 +172,17 @@ def _script_prompt(story, language, genre, seconds, mode="dialogue"):
             if mode == "narration"
             else ""
         )
+        + (
+            "- A line in the story that starts with [بطاقة] is ON-SCREEN TEXT, never speech. Put one "
+            "scene at that point in the story with 'card' = the exact Arabic text after [بطاقة] copied "
+            "verbatim (never translate, reword or shorten it), 'cardSub' = the attribution after a dash "
+            "if the line has one, 'dialogue' empty, 'speaker' empty, and 'image'/'motion' describing a "
+            "quiet atmospheric shot of the place or object, nobody speaking.\n"
+            "If the story has no [بطاقة] line, every scene has an empty 'card'.\n"
+        )
         + "Return ONLY minified JSON, no markdown, in this exact shape:\n"
         '{"title":"...","logline":"...","scenes":[{"n":1,"image":"...","motion":"...","dialogue":"...",'
-        '"speaker":"...","characters":[{"name":"...","look":"..."}]}]}\n'
+        '"speaker":"...","card":"...","cardSub":"...","characters":[{"name":"...","look":"..."}]}]}\n'
         f"STORY:\n{story}"
     )
 
@@ -284,6 +292,22 @@ async def api_script(req: FRequest):
         data = _fallback_script(story, seconds)
         source = "fallback"
         err = err or "llm_empty"
+    # on-screen text cards: the exact text always comes from the story line, never from the model
+    card_lines = []
+    for raw in story.splitlines():
+        line = raw.strip()
+        if line.startswith("[بطاقة]"):
+            body = line[len("[بطاقة]"):].strip()
+            if not body:
+                continue
+            sub = ""
+            for sep in (" — ", " – ", " - ", "|"):
+                if sep in body:
+                    body, sub = body.split(sep, 1)
+                    body, sub = body.strip(), sub.strip()
+                    break
+            card_lines.append({"card": body, "cardSub": sub})
+
     scenes = []
     for i, sc in enumerate(data.get("scenes") or []):
         MARKS = "\u200e\u200f\u202a\u202b\u202c\ufeff"
@@ -299,9 +323,26 @@ async def api_script(req: FRequest):
                 "motion": (sc.get("motion") or "").strip(),
                 "dialogue": dlg,
                 "speaker": spk,
+                "card": (sc.get("card") or "").strip(),
+                "cardSub": (sc.get("cardSub") or "").strip(),
                 "characters": sc.get("characters") or [],
             }
         )
+    # force the exact story text onto the card scenes, and add any the model dropped
+    if card_lines:
+        got = [s for s in scenes if s.get("card")]
+        for k, cl in enumerate(card_lines):
+            if k < len(got):
+                got[k]["card"] = cl["card"]
+                got[k]["cardSub"] = cl["cardSub"] or got[k]["cardSub"]
+        for cl in card_lines[len(got):]:
+            n = len(scenes) + 1
+            scenes.append({"n": n, "image": "", "motion": "", "dialogue": "", "speaker": "",
+                           "card": cl["card"], "cardSub": cl["cardSub"], "characters": []})
+    for s in scenes:
+        s.setdefault("card", "")
+        s.setdefault("cardSub", "")
+
     return _j(
         {
             "title": data.get("title") or "فيلم جديد",

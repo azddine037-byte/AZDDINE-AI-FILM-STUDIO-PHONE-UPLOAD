@@ -301,6 +301,7 @@ async function pollJob(kind, job, onTick) {
 }
 
 async function makeClip(sc, wrap) {
+  if (sc.card) { sc.status = "done"; sc.error = ""; updateScene(sc, wrap); return; }
   sc.status = "run"; sc.error = ""; updateScene(sc, wrap);
   let still = await getAsset(akey("still", sc.n));
   if (!still) still = await makeStill(sc, wrap);
