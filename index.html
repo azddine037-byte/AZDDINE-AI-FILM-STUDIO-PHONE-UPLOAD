@@ -69,6 +69,8 @@ const generatedImages=new Map();
 let currentVoiceUrl=null;
 function apiErrorMessage(d){let m=d&&d.detail;if(Array.isArray(m))m=m.map(x=>(x&&(x.msg||x.message))||"").filter(Boolean).join(" / ");if(m&&typeof m==="object")m=m.msg||m.message||"";m=(m==null?"":String(m)).trim();if(!m)return "وقع خطأ في الخادم.";const len=m.match(/at most (\d+) characters/i);if(len)return "النص اللي مشا للخدمة طويل بزاف (الحد "+len[1]+" حرف). قصّر الوصف وعاود.";if(/at least|too short/i.test(m))return "النص قصير بزاف على الخدمة. زيد شوية تفاصيل وعاود.";if(/field required|missing/i.test(m))return "خاص تكمل الخانات الضرورية قبل التوليد.";if(/valid string|string_type/i.test(m))return "الخانة خاصها تكون نص. راجع الوصف وعاود.";return m;}
 try{filmSeed=+(localStorage.getItem("azddine_film_seed")||0)||0;}catch(_){filmSeed=0;}
+try{const fr=localStorage.getItem("azddine_film_ref");if(fr){refImage=fr;refScene=-1;}}catch(_){}
+try{const cr=JSON.parse(localStorage.getItem("azddine_char_refs")||"{}");Object.keys(cr||{}).forEach(k=>{if(cr[k])charRefs.set(k,cr[k]);});}catch(_){}
 let accessCode="";
 try{accessCode=localStorage.getItem("azddine_access_code")||"";}catch(_){accessCode="";}
 function codeHeaders(extra){const h={"Content-Type":"application/json",...(extra||{})};if(accessCode)h["X-App-Code"]=accessCode;return h;}
@@ -168,7 +170,7 @@ function characterKeysFromScene(s){
   while((m=re.exec(dlg))){const n=m[1].trim();if(n&&out.indexOf(n)<0)out.push(n);}
   if(out.length)return out;
   const raw=String($("characters").value||"").split(/[\n,،;]+/).map(x=>x.split(":")[0].trim()).filter(Boolean);
-  return raw.slice(0,1);
+  return raw.length?raw.slice(0,1):["الشخصية الرئيسية"];
 }
 async function generateImage(s,b,out){
   b.disabled=true;b.textContent="جاري توليد الصورة...";
@@ -187,6 +189,11 @@ async function generateImage(s,b,out){
     meta.textContent=(d.provider==="cloudflare"?"Cloudflare":"Pollinations")+(d.used_reference?(" · بمرجع "+(refChar||"الشخصيات")):" · بلا مرجع")+(" · seed "+seed);
     generatedImages.set(s.number,d.image_base64); $("allVideos").disabled=false;
     sceneChars.forEach(c=>{if(!charRefs.has(c))charRefs.set(c,d.image_base64);});
+    try{
+      const obj={};charRefs.forEach((v,k)=>{obj[k]=v;});
+      localStorage.setItem("azddine_char_refs",JSON.stringify(obj));
+      if(!localStorage.getItem("azddine_film_ref"))localStorage.setItem("azddine_film_ref",d.image_base64);
+    }catch(_){}
     const animBtn=document.createElement("button");animBtn.className="btn secondary";animBtn.textContent="🎬 حرّك هاد الصورة (حتى 5 ثواني)";animBtn.style.marginTop="10px";
     const animOut=document.createElement("div");animOut.className="hint";animOut.style.marginTop="8px";
     animBtn.onclick=()=>animateScene(s.number,d.image_base64,animBtn,animOut);
@@ -317,7 +324,8 @@ $("start").onclick=async()=>{
   if(script.length<40){$("status").textContent="دخل سكريبت فيه 40 حرفاً على الأقل.";return;}
   const b=$("start");b.disabled=true;b.textContent="جاري التحليل...";
   refImage=null;refScene=null;generatedImages.clear();charRefs.clear();
-  filmSeed=Math.floor(Math.random()*2000000000);try{localStorage.setItem("azddine_film_seed",String(filmSeed));}catch(_){}
+  filmSeed=Math.floor(Math.random()*2000000000);try{localStorage.setItem("azddine_film_seed",String(filmSeed));localStorage.removeItem("azddine_film_ref");localStorage.removeItem("azddine_char_refs");}catch(_){}
+  charRefs.clear();
   $("allVideos").disabled=true;
   try{const j=await api("/api/jobs",{method:"POST",body:JSON.stringify({title:$("title").value||"فيلم جديد",script,duration_minutes:+$("duration").value,language:$("language").value,visual_style:$("style").value})});
     currentScenes=j.scenes;
