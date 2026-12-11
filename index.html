@@ -212,11 +212,16 @@ function savePending(o){try{localStorage.setItem(PENDING_KEY,JSON.stringify(o))}
 function rememberClip(num,eventId){const p=pendingClips();p[num]=eventId;savePending(p)}
 function forgetClip(num){const p=pendingClips();delete p[num];savePending(p)}
 
+function mediaUrl(u){
+  if(!u||!u.startsWith("/api/"))return u;
+  if(!accessCode)return u;
+  return u+(u.indexOf("?")<0?"?":"&")+"code="+encodeURIComponent(accessCode);
+}
 async function fetchClipBytes(src,tries){
   let lastErr=null;
   for(let i=0;i<(tries||3);i++){
     try{
-      const r=await fetch(src,{cache:"no-store"});
+      const r=await fetch(mediaUrl(src),{cache:"no-store",headers:codeHeaders({})});
       if(!r.ok)throw new Error("HTTP "+r.status);
       const b=await r.blob();
       if(!b||b.size<1000)throw new Error("ملف فارغ");
