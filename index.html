@@ -127,9 +127,18 @@ function showScene(s){
   box.append(h,act,who,dlg,b,out);$("scenes").append(box);
 }
 
+function characterKeysFromScene(s){
+  const out=[];
+  const dlg=String((s&&s.dialogue)||"");
+  const re=/\*([^*:\n]{1,30}):\*/g;let m;
+  while((m=re.exec(dlg))){const n=m[1].trim();if(n&&out.indexOf(n)<0)out.push(n);}
+  if(out.length)return out;
+  const raw=String($("characters").value||"").split(/[\n,،;]+/).map(x=>x.split(":")[0].trim()).filter(Boolean);
+  return raw.slice(0,1);
+}
 async function generateImage(s,b,out){
   b.disabled=true;b.textContent="جاري توليد الصورة...";
-  const sceneChars=(s.characters||[]).map(c=>String(c).trim()).filter(Boolean);
+  const sceneChars=(s.characters&&s.characters.length?s.characters:characterKeysFromScene(s)).map(c=>String(c).trim()).filter(Boolean);
   let useRef="";
   for(const c of sceneChars){if(charRefs.has(c)){useRef=charRefs.get(c);break;}}
   if(!useRef&&refImage&&refScene!==s.number)useRef=refImage;
