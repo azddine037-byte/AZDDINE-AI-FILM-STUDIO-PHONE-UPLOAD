@@ -479,7 +479,24 @@ async def api_motion(req: FRequest):
     seed = int(body.get("seed") or 42)
     try:
         path = _hf_upload(HF_SPACES[kind]["space"], "frame.png", img, "image/png")
-        data = [{"path": path, "meta": {"_type": "gradio.FileData"}}, None, prompt, 4, "", seconds, 1.0, 1.0, seed, False]
+        data = [
+            {"path": path, "meta": {"_type": "gradio.FileData"}},
+            None,
+            prompt,
+            4,
+            "blurry, low quality, deformed, watermark, bad anatomy, static",
+            float(seconds),
+            1.0,
+            1.0,
+            int(seed),
+            False,
+            5,
+            "UniPCMultistep",
+            3.0,
+            32,
+            False,
+            True,
+        ]
         job = _hf_submit(kind, data)
     except Exception as e:
         return _j({"error": "motion_submit_failed", "message": "محرك الحركة ما قبلش الطلب.", "detail": str(e)[:400]}, 502)
