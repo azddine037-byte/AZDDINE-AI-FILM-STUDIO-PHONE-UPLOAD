@@ -75,7 +75,7 @@ function codeHeaders(extra){const h={"Content-Type":"application/json",...(extra
 async function api(path,options={}){const r=await fetch(path,{cache:"no-store",...options,headers:codeHeaders(options.headers)});const d=await r.json().catch(()=>({detail:"تعذر قراءة جواب الخادم"}));if(r.status===401){$("lockBox").hidden=false;$("lockStatus").textContent="الكود ماشي صحيح ولا مازال ما دخلتيه. دخلو باش تكمل.";}if(!r.ok)throw new Error(apiErrorMessage(d));return d;}
 
 const DAILY_CLIP_QUOTA=6;
-function updatePlanInfo(){
+function updatePlanInfo(job){
   const el=$("planInfo");if(!el)return;
   const mins=+(($("duration")||{}).value||1);
   const per=Math.max(5,Math.min(20,+(($("sceneDuration")||{}).value||10)));
@@ -91,6 +91,21 @@ function updatePlanInfo(){
     ? `المجاني فاليوم كيكفي (حوالي ${DAILY_CLIP_QUOTA} مقاطع).`
     : `تحذير: المجاني فاليوم كيدير حوالي ${DAILY_CLIP_QUOTA} مقاطع فقط. ${clips} مقاطع كتحتاج أكثر، يعني الفيلم غادي يوقف فالوسط. قصّر المدة ولا قسّم الفيلم على يومين.`;
   el.append(line1,line2);
+  if(job&&job.scenes&&job.scenes.length){
+    const real=job.scenes.length;
+    const realSecs=job.scenes.reduce((a,x)=>a+(+x.seconds||0),0);
+    const line3=document.createElement("div");
+    line3.style.cssText="margin-top:6px;font-weight:800;color:"+(real<=DAILY_CLIP_QUOTA?"#7ee787":"#ff9b9b");
+    line3.textContent=`السكريبت تقسم لـ ${real} مشهد (${realSecs} ثانية). كتحتاج ${real} مقطع حركة حقيقي.`+
+      (real<=DAILY_CLIP_QUOTA?"":" أكثر من المجاني فاليوم — غادي يوقف فالوسط، قصّر السكريبت ولا قسّمو على يومين.");
+    el.append(line3);
+    if(realSecs>mins*60+5){
+      const line4=document.createElement("div");
+      line4.style.cssText="margin-top:4px;color:#ffd28a";
+      line4.textContent=`المدة اللي ختاريتي ${mins} دقيقة، ولكن السكريبت كيدير ${Math.round(realSecs/60*10)/10} دقيقة. قصّر السكريبت ولا زيد المدة.`;
+      el.append(line4);
+    }
+  }
 }
 function refreshLock(){
   const box=$("lockBox");
@@ -308,6 +323,8 @@ $("start").onclick=async()=>{
     currentScenes=j.scenes;
     $("status").textContent=`العنوان: ${j.title}\nالحالة: ${j.status}\n${j.message}`;
     $("scenes").innerHTML="";j.scenes.forEach(showScene);$("allImages").disabled=false;
+    try{localStorage.setItem("azddine_scene_dialogue",JSON.stringify(j.scenes.map(s=>({n:s.number,d:s.dialogue||""}))));}catch(_){}
+    updatePlanInfo(j);
     if(j.plan){$("plan").textContent=`الخطة: ${j.plan.scene_count} مشاهد × حتى ${j.plan.clip_cap_seconds} ثواني = حوالي ${j.plan.planned_seconds} ثانية (${(j.plan.planned_seconds/60).toFixed(1)} دقيقة). ${j.plan.note}`;$("plan").hidden=false;}
     resumePendingClips();
   }catch(e){$("status").textContent="خطأ: "+e.message;}
@@ -560,7 +577,9 @@ exportBtn.addEventListener("click",async()=>{
    if(audioEls.length&&audioCtx&&audioCtx.state!=="running")throw new Error("الهاتف حبس الصوت. عاود التصدير من زر «ركّب الفيلم وصدّرو» بيدك، وتأكد أن الصوت ماشي مكتوم.");
    await Promise.all(audioEls.map(a=>a.play().catch(()=>{})));
    const rate=Math.max(0.5,Math.min(1,+($("slowMotion").value||1)));
-   const dlgByNum=new Map((currentScenes||[]).map(sc=>[+sc.number,sc.dialogue||""]));
+   let dlgPairs=(currentScenes||[]).map(sc=>[+sc.number,sc.dialogue||""]);
+   if(!dlgPairs.length){try{dlgPairs=(JSON.parse(localStorage.getItem("azddine_scene_dialogue")||"[]")||[]).map(x=>[+x.n,x.d||""]);}catch(_){dlgPairs=[];}}
+   const dlgByNum=new Map(dlgPairs);
    for(let i=0;i<editorFiles.length;i++){
      const f=editorFiles[i];
      const targetSec=Math.max(5,Math.min(20,+sceneSeconds[f.name]||10));
