@@ -152,6 +152,7 @@ async function makeScenes() {
   $("scriptCard").classList.remove("hide");
   log(`سيناريو: ${P.scenes.length} مشهد (${d.source === "fallback" ? "تحليل محلي" : "نموذج لغوي"}) · ${P.mode === "narration" ? "رواية" : "حوار"}.`);
   if (d.provider_error) log("ملاحظة: " + d.provider_error);
+  if (d.warnings && d.warnings.length) d.warnings.forEach((w) => log("تحذير: " + w));
   setTab("shots");
   return true;
 }

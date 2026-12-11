@@ -139,6 +139,77 @@ LANG_NAMES = {
 }
 
 
+KAHF_32_44 = [
+    "۞ وَاضْرِبْ لَهُمْ مَثَلًا رَجُلَيْنِ جَعَلْنَا لِأَحَدِهِمَا جَنَّتَيْنِ مِنْ أَعْنَابٍ وَحَفَفْنَاهُمَا بِنَخْلٍ وَجَعَلْنَا بَيْنَهُمَا زَرْعًا",  # 18:32
+    "كِلْتَا الْجَنَّتَيْنِ آتَتْ أُكُلَهَا وَلَمْ تَظْلِمْ مِنْهُ شَيْئًا ۚ وَفَجَّرْنَا خِلَالَهُمَا نَهَرًا",  # 18:33
+    "وَكَانَ لَهُ ثَمَرٌ فَقَالَ لِصَاحِبِهِ وَهُوَ يُحَاوِرُهُ أَنَا أَكْثَرُ مِنْكَ مَالًا وَأَعَزُّ نَفَرًا",  # 18:34
+    "وَدَخَلَ جَنَّتَهُ وَهُوَ ظَالِمٌ لِنَفْسِهِ قَالَ مَا أَظُنُّ أَنْ تَبِيدَ هَٰذِهِ أَبَدًا",  # 18:35
+    "وَمَا أَظُنُّ السَّاعَةَ قَائِمَةً وَلَئِنْ رُدِدْتُ إِلَىٰ رَبِّي لَأَجِدَنَّ خَيْرًا مِنْهَا مُنْقَلَبًا",  # 18:36
+    "قَالَ لَهُ صَاحِبُهُ وَهُوَ يُحَاوِرُهُ أَكَفَرْتَ بِالَّذِي خَلَقَكَ مِنْ تُرَابٍ ثُمَّ مِنْ نُطْفَةٍ ثُمَّ سَوَّاكَ رَجُلًا",  # 18:37
+    "لَٰكِنَّا هُوَ اللَّهُ رَبِّي وَلَا أُشْرِكُ بِرَبِّي أَحَدًا",  # 18:38
+    "وَلَوْلَا إِذْ دَخَلْتَ جَنَّتَكَ قُلْتَ مَا شَاءَ اللَّهُ لَا قُوَّةَ إِلَّا بِاللَّهِ ۚ إِنْ تَرَنِ أَنَا أَقَلَّ مِنْكَ مَالًا وَوَلَدًا",  # 18:39
+    "فَعَسَىٰ رَبِّي أَنْ يُؤْتِيَنِ خَيْرًا مِنْ جَنَّتِكَ وَيُرْسِلَ عَلَيْهَا حُسْبَانًا مِنَ السَّمَاءِ فَتُصْبِحَ صَعِيدًا زَلَقًا",  # 18:40
+    "أَوْ يُصْبِحَ مَاؤُهَا غَوْرًا فَلَنْ تَسْتَطِيعَ لَهُ طَلَبًا",  # 18:41
+    "وَأُحِيطَ بِثَمَرِهِ فَأَصْبَحَ يُقَلِّبُ كَفَّيْهِ عَلَىٰ مَا أَنْفَقَ فِيهَا وَهِيَ خَاوِيَةٌ عَلَىٰ عُرُوشِهَا وَيَقُولُ يَا لَيْتَنِي لَمْ أُشْرِكْ بِرَبِّي أَحَدًا",  # 18:42
+    "وَلَمْ تَكُنْ لَهُ فِئَةٌ يَنْصُرُونَهُ مِنْ دُونِ اللَّهِ وَمَا كَانَ مُنْتَصِرًا",  # 18:43
+    "هُنَالِكَ الْوَلَايَةُ لِلَّهِ الْحَقِّ ۚ هُوَ خَيْرٌ ثَوَابًا وَخَيْرٌ عُقْبًا",  # 18:44
+]
+
+_DIAC = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u08F0-\u08FF]")
+_AR_MAP = (("\u0671", "\u0627"), ("\u0623", "\u0627"), ("\u0625", "\u0627"), ("\u0622", "\u0627"),
+           ("\u0649", "\u064A"), ("\u0626", "\u064A"), ("\u0624", "\u0648"), ("\u0629", "\u0647"))
+_QURAN_GRAMS = None
+
+
+def _ar_norm(s):
+    s = _DIAC.sub("", s or "")
+    for a, b in _AR_MAP:
+        s = s.replace(a, b)
+    s = re.sub(r"[^\u0621-\u064A0-9\s]", " ", s)
+    return [t for t in s.split() if t]
+
+
+def _quran_grams():
+    global _QURAN_GRAMS
+    if _QURAN_GRAMS is None:
+        grams = set()
+        for verse in KAHF_32_44:
+            toks = _ar_norm(verse)
+            for k in (3, 4):
+                for i in range(len(toks) - k + 1):
+                    grams.add(" ".join(toks[i:i + k]))
+        _QURAN_GRAMS = grams
+    return _QURAN_GRAMS
+
+
+def quran_hits(text):
+    """Word runs of 3+ shared with al-Kahf 32-44: the voice must never speak Quran."""
+    toks = _ar_norm(text)
+    ref = _quran_grams()
+    hits = []
+    for k in (3, 4):
+        for i in range(len(toks) - k + 1):
+            g = " ".join(toks[i:i + k])
+            if g in ref and g not in hits:
+                hits.append(g)
+    return hits
+
+
+def _rewrite_line(line, hits):
+    ask = (
+        "أعد صياغة الجملة التالية بكلماتك أنت، بنفس المعنى، وبالعربية الفصحى، "
+        "بدون أي لفظ أو تركيب من القرآن الكريم، وبدون نقل أو اقتباس. "
+        "اكتب الجملة الجديدة فقط، بلا شرح ولا علامات تنصيص.\n"
+        f"الجملة: {line}\n"
+        f"تجنّب هذه الألفاظ حرفياً: {'، '.join(hits[:4])}"
+    )
+    out, _ = _cf_llm(ask, timeout=40)
+    if not out:
+        out, _ = _pollinations_llm(ask)
+    out = (out or "").strip().strip('"').strip("«»").strip()
+    return out if 8 <= len(out) <= 400 else ""
+
+
 def _script_prompt(story, language, genre, seconds, mode="dialogue"):
     scenes = max(4, min(24, round(seconds / 5)))
     lang = LANG_NAMES.get(language, "Moroccan Darija (Arabic script)")
@@ -163,6 +234,9 @@ def _script_prompt(story, language, genre, seconds, mode="dialogue"):
         "(species/age/build, face, hair, wardrobe and colours, in English, detailed enough to redraw the "
         "same person). Reuse identical 'look' strings for the same character across all scenes.\n"
         "- Keep continuity: same characters, same wardrobe, same world, in every scene.\n"
+        "- The narrator speaks in his own plain words. Never quote the Quran and never reuse Quranic "
+        "wording or verse fragments, even when the story retells a Quranic parable: describe the same "
+        "events in ordinary modern standard Arabic.\n"
         + (
             "- This film is NARRATED: nobody speaks on screen. 'dialogue' holds the narrator's sentence "
             "for this scene, written in the spoken language, natural spoken rhythm, about 5 seconds of "
@@ -343,6 +417,24 @@ async def api_script(req: FRequest):
         s.setdefault("card", "")
         s.setdefault("cardSub", "")
 
+    warnings = []
+    rewrites = 0
+    for s in scenes:
+        if s.get("card") or not s.get("dialogue"):
+            continue
+        hits = quran_hits(s["dialogue"])
+        if not hits:
+            continue
+        fixed = ""
+        if rewrites < 3:
+            rewrites += 1
+            fixed = _rewrite_line(s["dialogue"], hits)
+        if fixed and not quran_hits(fixed):
+            s["dialogue"] = fixed
+        else:
+            warnings.append("مشهد %d: تحيّد الصوت باش ما يتلاوةش لفظ قرآني." % s["n"])
+            s["dialogue"] = ""
+
     return _j(
         {
             "title": data.get("title") or "فيلم جديد",
@@ -352,6 +444,7 @@ async def api_script(req: FRequest):
             "provider_error": err,
             "language": language,
             "mode": mode,
+            "warnings": warnings,
             "version": APP_VERSION,
         }
     )
