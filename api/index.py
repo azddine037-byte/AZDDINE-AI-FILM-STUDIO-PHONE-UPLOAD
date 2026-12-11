@@ -183,6 +183,33 @@ def _cf_llm(prompt, timeout=60):
         return None, "cloudflare_llm_bad_shape"
 
 
+def _pollinations_llm(prompt, timeout=90):
+    key = POLL_TOKEN()
+    if not key:
+        return None, "pollinations_not_configured"
+    body = json.dumps(
+        {
+            "model": "openai/gpt-5.4-nano",
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.7,
+        }
+    ).encode()
+    st, raw, _ = _http(
+        "https://gen.pollinations.ai/v1/chat/completions",
+        body,
+        {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        timeout=timeout,
+    )
+    if st != 200:
+        d = _json_or_text(raw)
+        return None, f"pollinations_llm_{st}: {str(d)[:200]}"
+    d = _json_or_text(raw)
+    try:
+        return d["choices"][0]["message"]["content"], None
+    except Exception:
+        return None, "pollinations_llm_bad_shape"
+
+
 def _extract_json(text):
     if not text:
         return None
@@ -228,9 +255,18 @@ async def api_script(req: FRequest):
     language = body.get("language") or "ar-MA"
     genre = body.get("genre") or "دراما"
     seconds = int(body.get("seconds") or 60)
-    text, err = _cf_llm(_script_prompt(story, language, genre, seconds))
+    prompt = _script_prompt(story, language, genre, seconds)
+    text, err = _cf_llm(prompt)
     data = _extract_json(text) if text else None
     source = "llm"
+    if not data:
+        text2, err2 = _pollinations_llm(prompt)
+        data = _extract_json(text2) if text2 else None
+        if data:
+            source = "llm_pollinations"
+            err = None
+        else:
+            err = (err or "") + " | " + (err2 or "")
     if not data or not data.get("scenes"):
         data = _fallback_script(story, seconds)
         source = "fallback"
