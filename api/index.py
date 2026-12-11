@@ -10,6 +10,7 @@ the platform's function limit.
 """
 
 import base64
+import contextvars
 import hmac
 from pathlib import Path
 import json
@@ -41,6 +42,7 @@ def _asset(name, *dirs):
 app = FastAPI(title="AZDDINE AI FILM STUDIO", version=APP_VERSION)
 
 NO_STORE = "no-store, max-age=0, must-revalidate"
+_CLIENT_HF = contextvars.ContextVar("client_hf", default="")
 
 
 # ---------------------------------------------------------------- limits
@@ -67,6 +69,7 @@ def _rate_ok(req):
 @app.middleware("http")
 async def _gate(request: FRequest, call_next):
     path = request.url.path or ""
+    _CLIENT_HF.set((request.headers.get("x-hf-token") or "").strip())
     if path.startswith("/api/") and path not in ("/api/health", "/api/ping", "/api/config", "/api/selftest"):
         if not _rate_ok(request):
             return JSONResponse(
@@ -491,10 +494,17 @@ HF_SPACES = {
 }
 
 
+def _hf_token():
+    """A token the studio owner pasted into the app wins over the server env."""
+    client = (_CLIENT_HF.get() or "").strip()
+    return client or HF_TOKEN()
+
+
 def _hf_headers(extra=None):
     h = dict(extra or {})
-    if HF_TOKEN():
-        h["Authorization"] = f"Bearer {HF_TOKEN()}"
+    tok = _hf_token()
+    if tok:
+        h["Authorization"] = f"Bearer {tok}"
     return h
 
 
@@ -674,7 +684,7 @@ async def api_config():
             "keys": {
                 "cloudflare": bool(CF_TOKEN() and CF_ACCOUNT()),
                 "pollinations": bool(POLL_TOKEN()),
-                "huggingface": bool(HF_TOKEN()),
+                "huggingface": bool(_hf_token()),
                 "elevenlabs": bool(XI_KEY()),
             },
             "languages": list(LANG_NAMES.keys()),

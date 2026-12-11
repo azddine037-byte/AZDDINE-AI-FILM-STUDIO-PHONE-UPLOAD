@@ -12,10 +12,13 @@ function readCode() {
   for (const k of LS_CODE) { const v = localStorage.getItem(k); if (v) return v; }
   return "";
 }
+function hfToken() { try { return localStorage.getItem("azddine_hf_token") || ""; } catch (_) { return ""; } }
 function headers(json) {
   const h = {};
   if (json) h["Content-Type"] = "application/json";
   if (CODE) h["x-app-code"] = CODE;
+  const t = hfToken();
+  if (t) h["x-hf-token"] = t;
   return h;
 }
 async function api(path, body, method) {
@@ -521,6 +524,16 @@ async function diag() {
 }
 $("diagBtn").addEventListener("click", () => { setTab("lib"); diag(); });
 $("diagBtn2").addEventListener("click", diag);
+(function initHf() {
+  const el = $("hfTok"); if (!el) return;
+  const cur = hfToken();
+  if (cur) { el.value = cur; $("hfState").textContent = "المفتاح محفوظ فهاد الجهاز."; }
+  $("hfSave").addEventListener("click", () => {
+    const v = $("hfTok").value.trim();
+    try { localStorage.setItem("azddine_hf_token", v); } catch (_) {}
+    $("hfState").textContent = v ? "تحفظ المفتاح. محرك الحركة ولا متاح." : "تحيد المفتاح.";
+  });
+})();
 
 // ---------- gate
 $("gateGo").addEventListener("click", async () => {
