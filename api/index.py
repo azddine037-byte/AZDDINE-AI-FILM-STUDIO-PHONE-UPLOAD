@@ -251,9 +251,10 @@ def _script_prompt(story, language, genre, seconds, mode="dialogue"):
         "wording or verse fragments, even when the story retells a Quranic parable: describe the same "
         "events in ordinary modern standard Arabic.\n"
         + (
-            "- This film is NARRATED: nobody speaks on screen. 'dialogue' holds the narrator's sentence "
-            "for this scene, written in the spoken language, natural spoken rhythm, about 5 seconds of "
-            "speech, and 'speaker' is always 'الراوي'.\n"
+            "- This film is NARRATED: nobody speaks on screen. EVERY scene that is not a card MUST have a "
+            "non-empty 'dialogue': the narrator's sentence for that scene, in the spoken language, "
+            "natural spoken rhythm, about 5 seconds of speech, and 'speaker' is always 'الراوي'. "
+            "A narrated scene with an empty 'dialogue' is a mistake.\n"
             "- In 'motion', keep every character's mouth closed or busy with action: no talking gestures, "
             "no lip movement, nobody addressing the camera.\n"
             if mode == "narration"
@@ -436,7 +437,7 @@ async def _script_impl(body):
         for k, cl in enumerate(card_lines):
             if k < len(got):
                 got[k]["card"] = cl["card"]
-                got[k]["cardSub"] = cl["cardSub"] or got[k]["cardSub"]
+                got[k]["cardSub"] = cl["cardSub"]
         for cl in card_lines[len(got):]:
             n = len(scenes) + 1
             scenes.append({"n": n, "image": "", "motion": "", "dialogue": "", "speaker": "",
@@ -444,6 +445,29 @@ async def _script_impl(body):
     for s in scenes:
         s.setdefault("card", "")
         s.setdefault("cardSub", "")
+
+    # the narrator must not go silent: fill any scene the model left without a line, in story order
+    story_chunks = []
+    for part in re.split(r"(?<=[.!؟])\s+|\n+", story):
+        part = part.strip()
+        if not part or part.startswith("[بطاقة]"):
+            continue
+        for piece in re.split(r"(?<=[،؛:])\s+", part):
+            piece = piece.strip(" ،؛:.")
+            if len(piece.split()) >= 4:
+                story_chunks.append(piece)
+    silent = [s for s in scenes if not s.get("card") and not s.get("dialogue")]
+    if story_chunks and silent:
+        while len(story_chunks) < len(silent):
+            idx = max(range(len(story_chunks)), key=lambda i: len(story_chunks[i].split()))
+            words = story_chunks[idx].split()
+            if len(words) < 8:
+                break
+            half = len(words) // 2
+            story_chunks[idx:idx + 1] = [" ".join(words[:half]), " ".join(words[half:])]
+        for k, s in enumerate(silent):
+            s["dialogue"] = story_chunks[k % len(story_chunks)]
+            s["speaker"] = s.get("speaker") or "الراوي"
 
     warnings = []
     rewrites = 0
