@@ -431,43 +431,65 @@ async def _script_impl(body):
                 "characters": sc.get("characters") or [],
             }
         )
-    # force the exact story text onto the card scenes, and add any the model dropped
+    # ---- deterministic assembly: length, narration order, card placement
+    target = max(4, min(24, round(seconds / 5)))
+    story_no_cards = "\n".join(l for l in story.splitlines() if not l.strip().startswith("[بطاقة]"))
+
+    noncards = [s for s in scenes if not s.get("card")]
+    if len(noncards) > target:
+        noncards = noncards[:target]
+    n = len(noncards)
+
+    def split_chunks(text, want):
+        """Split the story into exactly `want` ordered pieces, so the narrator never reorders it."""
+        parts = []
+        for sent in re.split(r"(?<=[.!؟])\s+|\n+", text):
+            sent = sent.strip()
+            if not sent:
+                continue
+            for piece in re.split(r"(?<=[،؛:])\s+", sent):
+                piece = piece.strip(" ،؛:.")
+                if len(piece.split()) >= 3:
+                    parts.append(piece)
+        if not parts:
+            return []
+        while len(parts) > want:
+            idx = min(range(len(parts)), key=lambda i: len(parts[i].split()))
+            j = idx + 1 if idx + 1 < len(parts) else idx - 1
+            a, b = (idx, j) if j > idx else (j, idx)
+            parts[a:a + 2] = [parts[a] + "، " + parts[b]]
+        while len(parts) < want:
+            idx = max(range(len(parts)), key=lambda i: len(parts[i].split()))
+            words = parts[idx].split()
+            half = max(1, len(words) // 2)
+            parts[idx:idx + 1] = [" ".join(words[:half]), " ".join(words[half:])]
+        return parts[:want]
+
+    covered = sum(1 for s in noncards if (s.get("dialogue") or "").strip())
+    if n and (covered < 0.6 * n or mode == "narration"):
+        chunks = split_chunks(story_no_cards, n)
+        if chunks and len(chunks) == n:
+            for s, line in zip(noncards, chunks):
+                s["dialogue"] = line
+                s["speaker"] = "الراوي"
+
+    # cards keep the exact story text and land where the story puts them
     if card_lines:
-        got = [s for s in scenes if s.get("card")]
-        for k, cl in enumerate(card_lines):
-            if k < len(got):
-                got[k]["card"] = cl["card"]
-                got[k]["cardSub"] = cl["cardSub"]
-        for cl in card_lines[len(got):]:
-            n = len(scenes) + 1
-            scenes.append({"n": n, "image": "", "motion": "", "dialogue": "", "speaker": "",
-                           "card": cl["card"], "cardSub": cl["cardSub"], "characters": []})
-    for s in scenes:
+        for cl in card_lines:
+            pos = story.find(cl["card"])
+            cl["frac"] = (pos / max(1, len(story))) if pos >= 0 else 1.0
+        for cl in card_lines:
+            noncards.insert(min(n, max(0, round(cl["frac"] * n))), {
+                "n": 0, "image": "", "motion": "", "dialogue": "", "speaker": "",
+                "card": cl["card"], "cardSub": cl["cardSub"], "characters": [],
+            })
+        scenes = noncards
+    else:
+        scenes = noncards
+    for i, s in enumerate(scenes):
+        s["n"] = i + 1
         s.setdefault("card", "")
         s.setdefault("cardSub", "")
-
-    # the narrator must not go silent: fill any scene the model left without a line, in story order
-    story_chunks = []
-    for part in re.split(r"(?<=[.!؟])\s+|\n+", story):
-        part = part.strip()
-        if not part or part.startswith("[بطاقة]"):
-            continue
-        for piece in re.split(r"(?<=[،؛:])\s+", part):
-            piece = piece.strip(" ،؛:.")
-            if len(piece.split()) >= 4:
-                story_chunks.append(piece)
-    silent = [s for s in scenes if not s.get("card") and not s.get("dialogue")]
-    if story_chunks and silent:
-        while len(story_chunks) < len(silent):
-            idx = max(range(len(story_chunks)), key=lambda i: len(story_chunks[i].split()))
-            words = story_chunks[idx].split()
-            if len(words) < 8:
-                break
-            half = len(words) // 2
-            story_chunks[idx:idx + 1] = [" ".join(words[:half]), " ".join(words[half:])]
-        for k, s in enumerate(silent):
-            s["dialogue"] = story_chunks[k % len(story_chunks)]
-            s["speaker"] = s.get("speaker") or "الراوي"
 
     warnings = []
     rewrites = 0
