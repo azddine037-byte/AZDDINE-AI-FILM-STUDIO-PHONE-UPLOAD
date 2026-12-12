@@ -26,7 +26,7 @@ from urllib.error import HTTPError, URLError
 from fastapi import FastAPI, HTTPException, Request as FRequest
 from fastapi.responses import JSONResponse, Response, HTMLResponse
 
-APP_VERSION = "3.3.1"
+APP_VERSION = "3.3.2"
 
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent
@@ -478,7 +478,7 @@ async def _script_impl(body):
         for cl in card_lines:
             pos = story.find(cl["card"])
             cl["frac"] = (pos / max(1, len(story))) if pos >= 0 else 1.0
-        for cl in card_lines:
+        for cl in sorted(card_lines, key=lambda c: c["frac"], reverse=True):
             noncards.insert(min(n, max(0, round(cl["frac"] * n))), {
                 "n": 0, "image": "", "motion": "", "dialogue": "", "speaker": "",
                 "card": cl["card"], "cardSub": cl["cardSub"], "characters": [],
