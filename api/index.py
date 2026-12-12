@@ -657,6 +657,39 @@ DEFAULT_VOICES = [
 ]
 
 
+@app.post("/api/clone")
+async def api_clone(req: FRequest):
+    """Instant voice clone from a sample. The key never leaves the server."""
+    body = await req.json()
+    audio = _b64_to_bytes(body.get("audio_b64") or "")
+    name = _s(body.get("name")).strip()[:60] or "صوتي"
+    if len(audio) < 15000:
+        return _j({"error": "sample_too_small", "message": "العينة قصيرة بزاف. سجّل 60 ثانية على الأقل."}, 400)
+    key = XI_KEY()
+    if not key:
+        return _j({"error": "elevenlabs_not_configured", "message": "مفتاح الصوت ما كاينش."}, 500)
+    boundary = "----studio" + uuid.uuid4().hex
+    def _part(field, value):
+        return (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"\r\n\r\n{value}\r\n").encode()
+    payload = b""
+    payload += _part("name", name)
+    payload += _part("description", "voice clone created by AZDDINE AI FILM STUDIO")
+    payload += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"sample.mp3\"\r\n"
+                "Content-Type: audio/mpeg\r\n\r\n").encode() + audio + b"\r\n"
+    payload += f"--{boundary}--\r\n".encode()
+    st, raw, _ = _http(
+        f"{XI_BASE}/voices/add",
+        payload,
+        {"xi-api-key": key, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        timeout=120,
+    )
+    if st != 200:
+        return _j({"error": "clone_failed", "message": "ما قدرناش ننسخو الصوت.", "detail": _json_or_text(raw)}, 502)
+    d = _json_or_text(raw)
+    vid = d.get("voice_id") if isinstance(d, dict) else None
+    return _j({"voice_id": vid, "name": name, "provider": "elevenlabs", "bytes": len(audio)})
+
+
 @app.get("/api/voices")
 async def api_voices():
     key = XI_KEY()
