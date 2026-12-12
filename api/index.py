@@ -320,6 +320,12 @@ def _pollinations_llm(prompt, timeout=90):
 def _extract_json(text):
     if not text:
         return None
+    if isinstance(text, dict):
+        return text
+    if isinstance(text, list):
+        return {"scenes": text}
+    if not isinstance(text, str):
+        return None
     t = text.strip()
     t = re.sub(r"^```(?:json)?|```$", "", t, flags=re.M).strip()
     i, j = t.find("{"), t.rfind("}")
