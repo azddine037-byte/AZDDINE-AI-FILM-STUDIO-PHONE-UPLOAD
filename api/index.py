@@ -356,6 +356,15 @@ def _fallback_script(story, seconds):
 @app.post("/api/script")
 async def api_script(req: FRequest):
     body = await req.json()
+    try:
+        return await _script_impl(body)
+    except Exception:
+        import traceback
+        tb = traceback.format_exc()
+        return _j({"error": "script_failed", "message": "ما قدرناش نكتبو السيناريو. عاود المحاولة.", "detail": tb[-1200:]}, 500)
+
+
+async def _script_impl(body):
     story = (body.get("story") or "").strip()
     if len(story) < 8:
         return _j({"error": "story_too_short", "message": "كتب قصة أطول شوية."}, 400)
