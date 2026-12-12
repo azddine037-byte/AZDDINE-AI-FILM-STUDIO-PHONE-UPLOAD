@@ -182,6 +182,19 @@ def _quran_grams():
     return _QURAN_GRAMS
 
 
+def _s(v):
+    """Models sometimes return lists or dicts where a string belongs."""
+    if isinstance(v, str):
+        return v
+    if isinstance(v, (list, tuple)):
+        return " ".join(_s(x) for x in v if isinstance(x, (str, int, float)))
+    if isinstance(v, dict):
+        return " ".join(_s(x) for x in v.values() if isinstance(x, (str, int, float)))
+    if isinstance(v, (int, float)):
+        return str(v)
+    return ""
+
+
 def quran_hits(text):
     """Word runs of 3+ shared with al-Kahf 32-44: the voice must never speak Quran."""
     toks = _ar_norm(text)
@@ -385,20 +398,20 @@ async def api_script(req: FRequest):
     scenes = []
     for i, sc in enumerate(data.get("scenes") or []):
         MARKS = "\u200e\u200f\u202a\u202b\u202c\ufeff"
-        dlg = (sc.get("dialogue") or "").strip().strip(MARKS).strip()
-        spk = (sc.get("speaker") or "").strip().strip(MARKS).strip()
+        dlg = _s(sc.get("dialogue")).strip().strip(MARKS).strip()
+        spk = _s(sc.get("speaker")).strip().strip(MARKS).strip()
         cut = dlg.find(":")
         if 0 < cut <= 14 and dlg[:cut].strip().strip(MARKS).strip() in {spk, "الراوي", "الراوية", "المعلق"}:
             dlg = dlg[cut + 1:].strip().strip(MARKS).strip()
         scenes.append(
             {
-                "n": int(sc.get("n") or i + 1),
-                "image": (sc.get("image") or "").strip(),
-                "motion": (sc.get("motion") or "").strip(),
+                "n": int(sc.get("n") or i + 1) if str(sc.get("n") or i + 1).strip().isdigit() else i + 1,
+                "image": _s(sc.get("image")).strip(),
+                "motion": _s(sc.get("motion")).strip(),
                 "dialogue": dlg,
                 "speaker": spk,
-                "card": (sc.get("card") or "").strip(),
-                "cardSub": (sc.get("cardSub") or "").strip(),
+                "card": _s(sc.get("card")).strip(),
+                "cardSub": _s(sc.get("cardSub")).strip(),
                 "characters": sc.get("characters") or [],
             }
         )
